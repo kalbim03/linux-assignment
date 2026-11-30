@@ -1,0 +1,123 @@
+"""
+삼척시 도로변 개방형 배수로 수위·배수 이상 감지 DSS
+Flask REST API 및 관리자 웹 대시보드 서버
+"""
+from datetime import datetime
+import random
+from flask import Flask, jsonify, render_template, request
+
+from server.ai_model import DrainageAnomalyDetector
+from server.config import Config
+from server.db import Database
+from server.processor import DrainageProcessor
+
+app = Flask(__name__)
+app.config["TEMPLATES_AUTO_RELOAD"] = True
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
+db = Database()
+detector = DrainageAnomalyDetector()
+processor = DrainageProcessor(db, detector)
+
+
+@app.route("/")
+def index():
+    return render_template("index.html", default_device_id=Config.DEFAULT_DEVICE_ID)
+
+
+@app.route("/api/health")
+def health():
+    return jsonify({"status": "ok", "db_backend": db.backend, "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
+
+
+@app.route("/api/overview")
+def api_overview():
+    device_id = request.args.get("device_id", Config.DEFAULT_DEVICE_ID)
+    device = db.ensure_device(device_id)
+    recent = db.get_recent_logs(device_id, limit=1)
+    latest = recent[-1] if recent else None
+    stats = db.get_comparison_stats(device_id)
+
+    return jsonify(
+        {
+            "device": device,
+            "latest": latest,
+            "stats": stats,
+        }
+    )
+
+
+@app.route("/api/logs")
+def api_logs():
+    device_id = request.args.get("device_id", Config.DEFAULT_DEVICE_ID)
+    limit = min(int(request.args.get("limit", "60")), 500)
+    logs = db.get_recent_logs(device_id, limit=limit)
+    return jsonify({"device_id": device_id, "count": len(logs), "logs": logs})
+
+
+@app.route("/api/alerts")
+def api_alerts():
+    device_id = request.args.get("device_id", Config.DEFAULT_DEVICE_ID)
+    limit = min(int(request.args.get("limit", "30")), 200)
+    alerts = db.get_alerts(device_id=device_id, limit=limit)
+    return jsonify({"count": len(alerts), "alerts": alerts})
+
+
+@app.route("/api/alerts/<int:alert_id>/ack", methods=["POST"])
+def api_ack_alert(alert_id: int):
+    updated = db.acknowledge_alert(alert_id)
+    return jsonify({"acknowledged": updated, "alert_id": alert_id})
+
+
+@app.route("/api/simulate", methods=["POST"])
+def api_simulate():
+    """
+    하드웨어 미연결 시 웹 대시보드에서 실험 시나리오를 즉시 검증하기 위한 엔드포인트
+    scenario: normal | rapid_rise | drainage_delay | irregular | sensor_error
+    """
+    body = request.get_json(silent=True) or {}
+    device_id = body.get("device_id", Config.DEFAULT_DEVICE_ID)
+    scenario = body.get("scenario", "normal")
+
+    recent = db.get_recent_logs(device_id, limit=1)
+    prev_depth = 3.0
+    next_seq = 1
+    if recent:
+        next_seq = int(recent[-1].get("seq_no") or 0) + 1
+        if recent[-1].get("water_depth_cm") is not None:
+            prev_depth = float(recent[-1]["water_depth_cm"])
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    payload = {
+        "device_id": device_id,
+        "seq_no": next_seq,
+        "measured_at": now_str,
+        "sensor_status": "ok",
+        "rssi": random.randint(-64, -52),
+    }
+
+    if scenario == "sensor_error":
+        payload["sensor_status"] = "checksum_error"
+        payload["distance_cm"] = None
+        payload["water_depth_cm"] = None
+    elif scenario == "rapid_rise":
+        new_depth = min(26.0, max(prev_depth + random.uniform(3.2, 5.0), 14.5))
+        payload["water_depth_cm"] = round(new_depth, 2)
+    elif scenario == "drainage_delay":
+        # 높은 수위(12~14cm: 임계값 15cm 미만이지만 배수되지 않고 정체)
+        new_depth = round(random.uniform(12.2, 13.8), 2)
+        payload["water_depth_cm"] = new_depth
+    elif scenario == "irregular":
+        jump = random.choice([-4.5, 4.8, -3.8, 5.2])
+        new_depth = max(1.5, min(20.0, prev_depth + jump))
+        payload["water_depth_cm"] = round(new_depth, 2)
+    else:
+        # normal
+        target = max(2.0, prev_depth - 0.5) if prev_depth > 4.0 else random.uniform(2.2, 3.6)
+        payload["water_depth_cm"] = round(target + random.uniform(-0.2, 0.2), 2)
+
+    result = processor.process_payload(payload)
+    return jsonify({"scenario": scenario, "result": result})
+
+
+if __name__ == "__main__":
+    app.run(host=Config.FLASK_HOST, port=Config.FLASK_PORT, debug=Config.FLASK_DEBUG)

@@ -1,0 +1,276 @@
+"""
+MariaDB(라즈베리파이 운영) 및 SQLite(로컬 테스트) 공용 데이터베이스 액세스 레이어
+"""
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+import sqlite3
+from typing import Any, Dict, List, Optional
+
+from server.config import Config
+
+try:
+    import pymysql
+    from pymysql.cursors import DictCursor
+except ImportError:
+    pymysql = None
+    DictCursor = None
+
+
+SQLITE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS devices (
+    device_id          TEXT PRIMARY KEY,
+    location_name      TEXT NOT NULL,
+    sensor_height_cm   REAL NOT NULL DEFAULT 30.0,
+    warning_depth_cm   REAL NOT NULL DEFAULT 15.0,
+    critical_depth_cm  REAL NOT NULL DEFAULT 22.0,
+    mqtt_status        TEXT NOT NULL DEFAULT 'offline',
+    last_seen_at       TEXT NULL,
+    created_at         TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS water_level_logs (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id             TEXT NOT NULL,
+    seq_no                INTEGER NOT NULL,
+    measured_at           TEXT NOT NULL,
+    received_at           TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    latency_ms            INTEGER NULL,
+    distance_cm           REAL NULL,
+    water_depth_cm        REAL NULL,
+    delta_depth_cm        REAL NULL,
+    rate_cm_per_min       REAL NULL,
+    rolling_mean_cm       REAL NULL,
+    rolling_std_cm        REAL NULL,
+    drainage_deviation    REAL NULL,
+    sensor_status         TEXT NOT NULL DEFAULT 'ok',
+    rssi                  INTEGER NULL,
+    ai_anomaly_score      REAL NULL,
+    ai_is_anomaly         INTEGER NOT NULL DEFAULT 0,
+    threshold_is_anomaly  INTEGER NOT NULL DEFAULT 0,
+    inspection_needed     INTEGER NOT NULL DEFAULT 0,
+    status_label          TEXT NOT NULL DEFAULT 'NORMAL',
+    FOREIGN KEY (device_id) REFERENCES devices(device_id),
+    UNIQUE (device_id, seq_no, measured_at)
+);
+
+CREATE INDEX IF NOT EXISTS idx_logs_device_time
+    ON water_level_logs (device_id, measured_at DESC);
+
+CREATE TABLE IF NOT EXISTS alert_history (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id       TEXT NOT NULL,
+    log_id          INTEGER NULL,
+    alert_type      TEXT NOT NULL,
+    severity        TEXT NOT NULL,
+    message         TEXT NOT NULL,
+    ai_score        REAL NULL,
+    water_depth_cm  REAL NULL,
+    acknowledged    INTEGER NOT NULL DEFAULT 0,
+    created_at      TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    FOREIGN KEY (device_id) REFERENCES devices(device_id),
+    FOREIGN KEY (log_id) REFERENCES water_level_logs(id)
+);
+
+INSERT OR IGNORE INTO devices (
+    device_id, location_name, sensor_height_cm, warning_depth_cm, critical_depth_cm, mqtt_status
+) VALUES (
+    'esp32-drain-01', '삼척시 도로변 개방형 배수로 실험 모형 #1', 30.0, 15.0, 22.0, 'offline'
+);
+"""
+
+
+class Database:
+    def __init__(self, backend: Optional[str] = None):
+        self.backend = (backend or Config.DB_BACKEND).lower()
+        if self.backend == "sqlite":
+            Path(Config.SQLITE_PATH).parent.mkdir(parents=True, exist_ok=True)
+            self._init_sqlite()
+        elif self.backend == "mariadb":
+            if pymysql is None:
+                raise RuntimeError("PyMySQL이 설치되어 있지 않습니다. requirements.txt를 설치하세요.")
+        else:
+            raise ValueError(f"지원하지 않는 DB_BACKEND: {self.backend}")
+
+    def _init_sqlite(self) -> None:
+        with self._connect() as conn:
+            conn.executescript(SQLITE_SCHEMA)
+            conn.commit()
+
+    @contextmanager
+    def _connect(self):
+        if self.backend == "sqlite":
+            conn = sqlite3.connect(Config.SQLITE_PATH, timeout=15)
+            conn.row_factory = sqlite3.Row
+            try:
+                yield conn
+            finally:
+                conn.close()
+        else:
+            conn = pymysql.connect(
+                host=Config.DB_HOST,
+                port=Config.DB_PORT,
+                user=Config.DB_USER,
+                password=Config.DB_PASSWORD,
+                database=Config.DB_NAME,
+                charset="utf8mb4",
+                cursorclass=DictCursor,
+                autocommit=False,
+            )
+            try:
+                yield conn
+            finally:
+                conn.close()
+
+    def _ph(self, sql: str) -> str:
+        """MariaDB(%s) / SQLite(?) 플레이스홀더 자동 변환"""
+        return sql.replace("%s", "?") if self.backend == "sqlite" else sql
+
+    def _row_to_dict(self, row: Any) -> Dict[str, Any]:
+        if row is None:
+            return {}
+        d = dict(row)
+        for k, v in d.items():
+            if isinstance(v, datetime):
+                d[k] = v.strftime("%Y-%m-%d %H:%M:%S")
+        return d
+
+    def ensure_device(self, device_id: str) -> Dict[str, Any]:
+        with self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute(self._ph("SELECT * FROM devices WHERE device_id = %s"), (device_id,))
+            row = cur.fetchone()
+            if row:
+                return self._row_to_dict(row)
+            cur.execute(
+                self._ph(
+                    "INSERT INTO devices (device_id, location_name, sensor_height_cm, warning_depth_cm, critical_depth_cm, mqtt_status) "
+                    "VALUES (%s, %s, %s, %s, %s, %s)"
+                ),
+                (device_id, f"배수로 센서 노드 ({device_id})", 30.0, 15.0, 22.0, "online"),
+            )
+            conn.commit()
+            cur.execute(self._ph("SELECT * FROM devices WHERE device_id = %s"), (device_id,))
+            return self._row_to_dict(cur.fetchone())
+
+    def update_device_status(self, device_id: str, mqtt_status: str, seen_at: Optional[str] = None) -> None:
+        self.ensure_device(device_id)
+        now_str = seen_at or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        with self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                self._ph("UPDATE devices SET mqtt_status = %s, last_seen_at = %s WHERE device_id = %s"),
+                (mqtt_status, now_str, device_id),
+            )
+            conn.commit()
+
+    def get_device(self, device_id: str) -> Optional[Dict[str, Any]]:
+        with self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute(self._ph("SELECT * FROM devices WHERE device_id = %s"), (device_id,))
+            row = cur.fetchone()
+            return self._row_to_dict(row) if row else None
+
+    def get_recent_logs(self, device_id: str, limit: int = 30) -> List[Dict[str, Any]]:
+        with self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                self._ph(
+                    "SELECT * FROM water_level_logs WHERE device_id = %s "
+                    "ORDER BY id DESC LIMIT %s"
+                ),
+                (device_id, limit),
+            )
+            rows = cur.fetchall()
+            return [self._row_to_dict(r) for r in reversed(rows)]
+
+    def insert_log(self, record: Dict[str, Any]) -> Optional[int]:
+        cols = [
+            "device_id", "seq_no", "measured_at", "received_at", "latency_ms",
+            "distance_cm", "water_depth_cm", "delta_depth_cm", "rate_cm_per_min",
+            "rolling_mean_cm", "rolling_std_cm", "drainage_deviation",
+            "sensor_status", "rssi", "ai_anomaly_score", "ai_is_anomaly",
+            "threshold_is_anomaly", "inspection_needed", "status_label",
+        ]
+        placeholders = ", ".join(["%s"] * len(cols))
+        sql = f"INSERT INTO water_level_logs ({', '.join(cols)}) VALUES ({placeholders})"
+        values = tuple(record.get(c) for c in cols)
+        try:
+            with self._connect() as conn:
+                cur = conn.cursor()
+                cur.execute(self._ph(sql), values)
+                conn.commit()
+                return int(cur.lastrowid)
+        except Exception as exc:
+            # 중복 (device_id, seq_no, measured_at) 방지
+            if "UNIQUE" in str(exc).upper() or "DUPLICATE" in str(exc).upper():
+                return None
+            raise
+
+    def insert_alert(
+        self,
+        device_id: str,
+        log_id: Optional[int],
+        alert_type: str,
+        severity: str,
+        message: str,
+        ai_score: Optional[float],
+        water_depth_cm: Optional[float],
+    ) -> int:
+        with self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                self._ph(
+                    "INSERT INTO alert_history "
+                    "(device_id, log_id, alert_type, severity, message, ai_score, water_depth_cm) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s)"
+                ),
+                (device_id, log_id, alert_type, severity, message, ai_score, water_depth_cm),
+            )
+            conn.commit()
+            return int(cur.lastrowid)
+
+    def get_alerts(self, device_id: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
+        with self._connect() as conn:
+            cur = conn.cursor()
+            if device_id:
+                cur.execute(
+                    self._ph("SELECT * FROM alert_history WHERE device_id = %s ORDER BY id DESC LIMIT %s"),
+                    (device_id, limit),
+                )
+            else:
+                cur.execute(self._ph("SELECT * FROM alert_history ORDER BY id DESC LIMIT %s"), (limit,))
+            return [self._row_to_dict(r) for r in cur.fetchall()]
+
+    def acknowledge_alert(self, alert_id: int) -> bool:
+        with self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute(self._ph("UPDATE alert_history SET acknowledged = 1 WHERE id = %s"), (alert_id,))
+            conn.commit()
+            return cur.rowcount > 0
+
+    def get_comparison_stats(self, device_id: str) -> Dict[str, Any]:
+        with self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                self._ph(
+                    "SELECT "
+                    "COUNT(*) AS total_logs, "
+                    "SUM(CASE WHEN ai_is_anomaly = 1 THEN 1 ELSE 0 END) AS ai_anomalies, "
+                    "SUM(CASE WHEN threshold_is_anomaly = 1 THEN 1 ELSE 0 END) AS threshold_anomalies, "
+                    "SUM(CASE WHEN ai_is_anomaly = 1 AND threshold_is_anomaly = 0 THEN 1 ELSE 0 END) AS ai_only_caught, "
+                    "SUM(CASE WHEN sensor_status != 'ok' THEN 1 ELSE 0 END) AS sensor_errors, "
+                    "AVG(latency_ms) AS avg_latency_ms "
+                    "FROM water_level_logs WHERE device_id = %s"
+                ),
+                (device_id,),
+            )
+            row = self._row_to_dict(cur.fetchone())
+            return {
+                "total_logs": int(row.get("total_logs") or 0),
+                "ai_anomalies": int(row.get("ai_anomalies") or 0),
+                "threshold_anomalies": int(row.get("threshold_anomalies") or 0),
+                "ai_only_caught": int(row.get("ai_only_caught") or 0),
+                "sensor_errors": int(row.get("sensor_errors") or 0),
+                "avg_latency_ms": round(float(row.get("avg_latency_ms") or 0.0), 1),
+            }

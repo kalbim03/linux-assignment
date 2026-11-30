@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: samcheok-drainage-dss
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --workers 2 --bind 0.0.0.0:$PORT server.app:app
+    envVars:
+      - key: DB_BACKEND
+        value: sqlite
+      - key: PYTHON_VERSION
+        value: 3.12.10

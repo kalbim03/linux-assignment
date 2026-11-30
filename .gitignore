@@ -1,0 +1,18 @@
+# Python / 가상환경
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 환경변수 및 로컬 데이터/모델 산출물
+.env
+data/*.db
+data/*.sqlite*
+models/*.joblib
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

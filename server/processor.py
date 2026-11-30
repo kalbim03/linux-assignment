@@ -1,0 +1,169 @@
+"""
+센서 데이터 수신 -> 전처리 -> Isolation Forest 추론 -> DSS 점검 판단 -> DB 저장 및 경고 생성
+"""
+from datetime import datetime
+from typing import Any, Dict, Optional
+
+from server.ai_model import DrainageAnomalyDetector, extract_features
+from server.db import Database
+
+
+class DrainageProcessor:
+    def __init__(self, db: Database, detector: DrainageAnomalyDetector):
+        self.db = db
+        self.detector = detector
+
+    def process_payload(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        device_id = str(payload.get("device_id") or "esp32-drain-01")
+        device = self.db.ensure_device(device_id)
+
+        now = datetime.now()
+        received_at_str = now.strftime("%Y-%m-%d %H:%M:%S")
+        measured_at_str = payload.get("measured_at") or received_at_str
+
+        latency_ms = 0
+        try:
+            measured_dt = datetime.strptime(measured_at_str, "%Y-%m-%d %H:%M:%S")
+            latency_ms = max(0, int((now - measured_dt).total_seconds() * 1000))
+        except ValueError:
+            measured_at_str = received_at_str
+
+        seq_no = int(payload.get("seq_no") or int(now.timestamp()))
+        sensor_status = str(payload.get("sensor_status") or "ok")
+        rssi = payload.get("rssi")
+
+        self.db.update_device_status(device_id, "online", received_at_str)
+
+        # 1. 센서 오류 처리
+        if sensor_status != "ok" or payload.get("water_depth_cm") is None:
+            record = {
+                "device_id": device_id,
+                "seq_no": seq_no,
+                "measured_at": measured_at_str,
+                "received_at": received_at_str,
+                "latency_ms": latency_ms,
+                "distance_cm": payload.get("distance_cm"),
+                "water_depth_cm": None,
+                "delta_depth_cm": None,
+                "rate_cm_per_min": None,
+                "rolling_mean_cm": None,
+                "rolling_std_cm": None,
+                "drainage_deviation": None,
+                "sensor_status": sensor_status,
+                "rssi": rssi,
+                "ai_anomaly_score": 100.0,
+                "ai_is_anomaly": 1,
+                "threshold_is_anomaly": 0,
+                "inspection_needed": 1,
+                "status_label": "SENSOR_ERROR",
+            }
+            log_id = self.db.insert_log(record)
+            if log_id is not None:
+                self.db.insert_alert(
+                    device_id=device_id,
+                    log_id=log_id,
+                    alert_type="SENSOR_ERROR",
+                    severity="CRITICAL",
+                    message=f"초음파 센서 측정 오류 발생 ({sensor_status}) - 하드웨어 연결 점검 필요",
+                    ai_score=100.0,
+                    water_depth_cm=None,
+                )
+            record["id"] = log_id
+            return record
+
+        # 2. 정상 수치 데이터 특징 추출
+        water_depth = float(payload["water_depth_cm"])
+        distance_cm = (
+            float(payload["distance_cm"])
+            if payload.get("distance_cm") is not None
+            else round(max(0.0, float(device["sensor_height_cm"]) - water_depth), 2)
+        )
+
+        recent_logs = self.db.get_recent_logs(device_id, limit=8)
+        recent_depths = [
+            float(r["water_depth_cm"])
+            for r in recent_logs
+            if r.get("water_depth_cm") is not None
+        ]
+
+        features = extract_features(water_depth, recent_depths, interval_sec=5.0)
+        ai_score, ai_is_anomaly = self.detector.predict(features)
+
+        warning_depth = float(device.get("warning_depth_cm", 15.0))
+        critical_depth = float(device.get("critical_depth_cm", 22.0))
+        threshold_is_anomaly = 1 if water_depth >= warning_depth else 0
+
+        # 3. DSS 의사결정 로직 (배수 이상 원인 유형 분류 및 점검 필요성 판정)
+        alert_type: Optional[str] = None
+        severity = "INFO"
+        reason = ""
+
+        if water_depth >= critical_depth:
+            status_label = "ANOMALY"
+            inspection_needed = 1
+            alert_type = "THRESHOLD"
+            severity = "CRITICAL"
+            reason = f"위험 수위 초과 ({water_depth:.1f}cm >= {critical_depth:.1f}cm) - 즉각 현장 점검 필요"
+        elif ai_is_anomaly:
+            status_label = "ANOMALY"
+            inspection_needed = 1
+            severity = "CRITICAL" if ai_score >= 80.0 else "WARNING"
+            if features["rate_cm_per_min"] >= 15.0:
+                alert_type = "RAPID_RISE"
+                reason = f"수위 급상승 감지 (+{features['rate_cm_per_min']:.1f} cm/min, AI 점수 {ai_score})"
+            elif features["rolling_std_cm"] >= 2.2:
+                alert_type = "IRREGULAR_PATTERN"
+                reason = f"불규칙한 수위 변동 감지 (표준편차 {features['rolling_std_cm']:.2f}cm, AI 점수 {ai_score})"
+            elif water_depth >= 8.0 and abs(features["rate_cm_per_min"]) < 1.5:
+                alert_type = "DRAINAGE_DELAY"
+                reason = f"배수 지연/고수위 정체 의심 (수위 {water_depth:.1f}cm 유지, AI 점수 {ai_score})"
+            else:
+                alert_type = "AI_ANOMALY"
+                reason = f"AI 이상 패턴 탐지 (수위 {water_depth:.1f}cm, AI 점수 {ai_score}) - 배수로 점검 권장"
+        elif threshold_is_anomaly:
+            status_label = "WARNING"
+            inspection_needed = 1
+            alert_type = "THRESHOLD"
+            severity = "WARNING"
+            reason = f"주의 수위 도달 ({water_depth:.1f}cm >= {warning_depth:.1f}cm)"
+        else:
+            status_label = "NORMAL"
+            inspection_needed = 0
+
+        record = {
+            "device_id": device_id,
+            "seq_no": seq_no,
+            "measured_at": measured_at_str,
+            "received_at": received_at_str,
+            "latency_ms": latency_ms,
+            "distance_cm": round(distance_cm, 2),
+            "water_depth_cm": round(water_depth, 2),
+            "delta_depth_cm": features["delta_depth_cm"],
+            "rate_cm_per_min": features["rate_cm_per_min"],
+            "rolling_mean_cm": features["rolling_mean_cm"],
+            "rolling_std_cm": features["rolling_std_cm"],
+            "drainage_deviation": features["drainage_deviation"],
+            "sensor_status": sensor_status,
+            "rssi": rssi,
+            "ai_anomaly_score": ai_score,
+            "ai_is_anomaly": 1 if ai_is_anomaly else 0,
+            "threshold_is_anomaly": threshold_is_anomaly,
+            "inspection_needed": inspection_needed,
+            "status_label": status_label,
+        }
+
+        log_id = self.db.insert_log(record)
+        if log_id is not None and alert_type:
+            self.db.insert_alert(
+                device_id=device_id,
+                log_id=log_id,
+                alert_type=alert_type,
+                severity=severity,
+                message=reason,
+                ai_score=ai_score,
+                water_depth_cm=round(water_depth, 2),
+            )
+
+        record["id"] = log_id
+        record["alert_reason"] = reason
+        return record

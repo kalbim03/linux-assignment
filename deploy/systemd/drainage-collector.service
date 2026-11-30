@@ -1,0 +1,18 @@
+[Unit]
+Description=Samcheok Drainage DSS - MQTT Collector & AI Inference Service
+After=network-online.target mosquitto.service mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__APP_USER__
+WorkingDirectory=__PROJECT_DIR__
+Environment="PYTHONPATH=__PROJECT_DIR__"
+ExecStart=__PROJECT_DIR__/.venv/bin/python -m server.mqtt_collector
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

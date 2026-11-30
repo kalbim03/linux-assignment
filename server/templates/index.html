@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>삼척시 배수로 수위·배수 이상 감지 DSS</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body data-device-id="{{ default_device_id }}">
+  <header class="topbar">
+    <div>
+      <h1>삼척시 도로변 개방형 배수로 수위·배수 이상 감지 DSS</h1>
+      <p class="subtitle">Samcheok Drainage Monitoring &amp; Anomaly Detection Decision Support System</p>
+    </div>
+    <div class="connection-badges">
+      <span id="mqttBadge" class="badge badge-muted">MQTT: 확인 중</span>
+      <span id="sensorBadge" class="badge badge-muted">센서: 확인 중</span>
+      <span id="lastSeen" class="meta-text">최근 수신: -</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 핵심 KPI 카드 -->
+    <section class="kpi-grid">
+      <div class="card kpi-card">
+        <span class="kpi-label">현재 수위</span>
+        <div class="kpi-value"><span id="currentDepth">-</span> <small>cm</small></div>
+        <span class="kpi-sub" id="depthRate">변화 속도: - cm/min</span>
+      </div>
+      <div class="card kpi-card">
+        <span class="kpi-label">시스템 상태</span>
+        <div class="kpi-value"><span id="statusBadge" class="status-pill normal">대기 중</span></div>
+        <span class="kpi-sub" id="latencyText">평균 지연: - ms</span>
+      </div>
+      <div class="card kpi-card">
+        <span class="kpi-label">AI 이상 점수 (Isolation Forest)</span>
+        <div class="kpi-value"><span id="aiScore">-</span> <small>/ 100</small></div>
+        <span class="kpi-sub" id="aiComparison">AI 탐지: 0건 / 임계값 탐지: 0건</span>
+      </div>
+      <div class="card kpi-card" id="dssCard">
+        <span class="kpi-label">배수로 점검 필요성 (DSS)</span>
+        <div class="kpi-value" id="inspectionText">정상 운영</div>
+        <span class="kpi-sub" id="inspectionSub">특이 배수 이상 징후 없음</span>
+      </div>
+    </section>
+
+    <!-- 테스트 시나리오 주입 패널 (로컬 검증 / 시연용) -->
+    <section class="card sim-panel">
+      <div class="panel-header">
+        <h2>실시간 시나리오 검증 (테스트/시연용)</h2>
+        <div class="live-controls">
+          <span id="streamStatus" class="meta-text">대기 중 (5초 주기 갱신)</span>
+          <select id="streamMode" class="select-input">
+            <option value="auto_cycle">전체 시나리오 자동 순환</option>
+            <option value="normal">정상 배수 유지</option>
+            <option value="rapid_rise">급격한 수위 상승</option>
+            <option value="drainage_delay">배수 지연 (정체)</option>
+            <option value="irregular">불규칙한 수위 변화</option>
+          </select>
+          <select id="streamInterval" class="select-input">
+            <option value="1000" selected>1초 간격 (빠른 시연)</option>
+            <option value="2000">2초 간격</option>
+            <option value="5000">5초 간격 (실제 주기)</option>
+          </select>
+          <button id="toggleStreamBtn" class="btn btn-live" onclick="toggleAutoStream()">▶ 실시간 자동 시연 시작</button>
+        </div>
+      </div>
+      <div class="sim-buttons">
+        <button class="btn btn-normal" onclick="triggerScenario('normal')">정상 배수 (1회)</button>
+        <button class="btn btn-warn" onclick="triggerScenario('rapid_rise')">급격한 수위 상승 (1회)</button>
+        <button class="btn btn-warn" onclick="triggerScenario('drainage_delay')">배수 지연 (1회)</button>
+        <button class="btn btn-warn" onclick="triggerScenario('irregular')">불규칙한 수위 변화 (1회)</button>
+        <button class="btn btn-danger" onclick="triggerScenario('sensor_error')">센서 오류 재현 (1회)</button>
+      </div>
+    </section>
+
+    <!-- 실시간 차트 영역 -->
+    <section class="charts-grid">
+      <div class="card chart-card">
+        <h2>실시간 수위 변화 그래프 (cm)</h2>
+        <div class="chart-wrap">
+          <canvas id="waterChart"></canvas>
+        </div>
+      </div>
+      <div class="card chart-card">
+        <h2>AI 이상 점수 추이 (Isolation Forest)</h2>
+        <div class="chart-wrap">
+          <canvas id="aiChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- 경고 이력 및 과거 측정 데이터 -->
+    <section class="tables-grid">
+      <div class="card">
+        <h2>경고 발생 이력</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>시각</th>
+                <th>유형</th>
+                <th>등급</th>
+                <th>내용</th>
+                <th>처리</th>
+              </tr>
+            </thead>
+            <tbody id="alertsBody">
+              <tr><td colspan="5" class="empty">경고 이력이 없습니다.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>최근 측정 데이터 로그</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>측정 시각</th>
+                <th>수위(cm)</th>
+                <th>속도(cm/m)</th>
+                <th>AI 점수</th>
+                <th>상태</th>
+              </tr>
+            </thead>
+            <tbody id="logsBody">
+              <tr><td colspan="5" class="empty">수집된 데이터가 없습니다.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+</body>
+</html>

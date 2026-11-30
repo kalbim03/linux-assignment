@@ -1,0 +1,18 @@
+[Unit]
+Description=Samcheok Drainage DSS - Flask Admin Web Dashboard
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__APP_USER__
+WorkingDirectory=__PROJECT_DIR__
+Environment="PYTHONPATH=__PROJECT_DIR__"
+ExecStart=__PROJECT_DIR__/.venv/bin/gunicorn --workers 2 --bind 0.0.0.0:5000 server.app:app
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
