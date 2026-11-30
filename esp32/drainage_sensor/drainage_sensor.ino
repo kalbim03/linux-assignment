@@ -29,8 +29,8 @@ const char* MQTT_USER       = "";                // 인증 미사용 시 빈 문
 const char* MQTT_PASS       = "";
 
 const char* DEVICE_ID       = "esp32-drain-01";
-const char* TOPIC_DATA      = "samcheok/drainage/esp32-drain-01/data";
-const char* TOPIC_STATUS    = "samcheok/drainage/esp32-drain-01/status";
+String topicData            = String("samcheok/drainage/") + DEVICE_ID + "/data";
+String topicStatus          = String("samcheok/drainage/") + DEVICE_ID + "/status";
 
 // 배수로 모형 설정 (실제 모형 높이에 맞게 보정)
 const float SENSOR_HEIGHT_CM     = 30.0f;  // 바닥부터 센서까지 거리(cm)
@@ -89,22 +89,22 @@ bool connectMQTT() {
 
     Serial.printf("[MQTT] Connecting to %s:%d ...\n", MQTT_BROKER, MQTT_PORT);
 
-    // LWT(Last Will and Testament): 비정상 단절 시 브로커가 자동으로 offline 발행
-    const char* willPayload = "{\"device_id\":\"esp32-drain-01\",\"status\":\"offline\"}";
+    // LWT(Last Will and Testament): DEVICE_ID 기반 동적 생성
+    String willPayload = String("{\"device_id\":\"") + DEVICE_ID + "\",\"status\":\"offline\"}";
 
     bool connected = false;
     if (strlen(MQTT_USER) > 0) {
         connected = mqttClient.connect(DEVICE_ID, MQTT_USER, MQTT_PASS,
-                                       TOPIC_STATUS, 1, true, willPayload);
+                                       topicStatus.c_str(), 1, true, willPayload.c_str());
     } else {
         connected = mqttClient.connect(DEVICE_ID,
-                                       TOPIC_STATUS, 1, true, willPayload);
+                                       topicStatus.c_str(), 1, true, willPayload.c_str());
     }
 
     if (connected) {
         Serial.println("[MQTT] Connected!");
-        const char* onlinePayload = "{\"device_id\":\"esp32-drain-01\",\"status\":\"online\"}";
-        mqttClient.publish(TOPIC_STATUS, onlinePayload, true);
+        String onlinePayload = String("{\"device_id\":\"") + DEVICE_ID + "\",\"status\":\"online\"}";
+        mqttClient.publish(topicStatus.c_str(), onlinePayload.c_str(), true);
         return true;
     }
 
@@ -263,7 +263,7 @@ void loop() {
         serializeJson(doc, payload, sizeof(payload));
 
         if (mqttClient.connected()) {
-            bool ok = mqttClient.publish(TOPIC_DATA, payload, false);
+            bool ok = mqttClient.publish(topicData.c_str(), payload, false);
             Serial.printf("[PUB #%lu] %s -> %s\n", seqNo, ok ? "OK" : "FAIL", payload);
         } else {
             Serial.printf("[OFFLINE #%lu] %s\n", seqNo, payload);

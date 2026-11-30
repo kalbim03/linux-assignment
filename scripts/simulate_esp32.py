@@ -56,10 +56,11 @@ def main():
         detector = DrainageAnomalyDetector()
         processor = DrainageProcessor(db, detector)
 
+        base_seq = int(time.time())
         for idx, (scenario, depth) in enumerate(sequence, start=1):
             payload = {
                 "device_id": args.device_id,
-                "seq_no": int(time.time()) + idx,
+                "seq_no": base_seq + idx,
                 "measured_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "sensor_status": "checksum_error" if scenario == "sensor_error" else "ok",
                 "water_depth_cm": depth,
@@ -84,10 +85,11 @@ def main():
         topic_status = f"samcheok/drainage/{args.device_id}/status"
         client.publish(topic_status, json.dumps({"device_id": args.device_id, "status": "online"}), retain=True)
 
+        base_seq = int(time.time())
         for idx, (scenario, depth) in enumerate(sequence, start=1):
             payload = {
                 "device_id": args.device_id,
-                "seq_no": int(time.time()) + idx,
+                "seq_no": base_seq + idx,
                 "measured_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "sensor_status": "checksum_error" if scenario == "sensor_error" else "ok",
                 "water_depth_cm": depth,

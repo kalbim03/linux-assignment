@@ -80,11 +80,21 @@ class DrainageProcessor:
         )
 
         recent_logs = self.db.get_recent_logs(device_id, limit=8)
-        recent_depths = [
-            float(r["water_depth_cm"])
-            for r in recent_logs
-            if r.get("water_depth_cm") is not None
-        ]
+        # 센서 오류(SENSOR_ERROR) 또는 장시간 단절(60초 초과) 이전 이력은 윈도우에서 제외하여
+        # 정상 복구 직후 잔여 오탐을 방지함
+        recent_depths = []
+        for r in reversed(recent_logs):
+            if r.get("sensor_status") != "ok" or r.get("water_depth_cm") is None:
+                break
+            try:
+                r_dt = datetime.strptime(r["measured_at"], "%Y-%m-%d %H:%M:%S")
+                cur_dt = datetime.strptime(measured_at_str, "%Y-%m-%d %H:%M:%S")
+                if abs((cur_dt - r_dt).total_seconds()) > 60:
+                    break
+            except Exception:
+                pass
+            recent_depths.append(float(r["water_depth_cm"]))
+        recent_depths.reverse()
 
         features = extract_features(water_depth, recent_depths, interval_sec=5.0)
         ai_score, ai_is_anomaly = self.detector.predict(features)
