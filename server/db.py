@@ -256,9 +256,9 @@ class Database:
                 self._ph(
                     "SELECT "
                     "COUNT(*) AS total_logs, "
-                    "SUM(CASE WHEN ai_is_anomaly = 1 THEN 1 ELSE 0 END) AS ai_anomalies, "
-                    "SUM(CASE WHEN threshold_is_anomaly = 1 THEN 1 ELSE 0 END) AS threshold_anomalies, "
-                    "SUM(CASE WHEN ai_is_anomaly = 1 AND threshold_is_anomaly = 0 THEN 1 ELSE 0 END) AS ai_only_caught, "
+                    "SUM(CASE WHEN sensor_status = 'ok' AND ai_is_anomaly = 1 THEN 1 ELSE 0 END) AS ai_anomalies, "
+                    "SUM(CASE WHEN sensor_status = 'ok' AND threshold_is_anomaly = 1 THEN 1 ELSE 0 END) AS threshold_anomalies, "
+                    "SUM(CASE WHEN sensor_status = 'ok' AND ai_is_anomaly = 1 AND threshold_is_anomaly = 0 THEN 1 ELSE 0 END) AS ai_only_caught, "
                     "SUM(CASE WHEN sensor_status != 'ok' THEN 1 ELSE 0 END) AS sensor_errors, "
                     "AVG(latency_ms) AS avg_latency_ms "
                     "FROM water_level_logs WHERE device_id = %s"

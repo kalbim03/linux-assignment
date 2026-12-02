@@ -7,6 +7,7 @@ Isolation Forest 기반 배수로 수위 이상 탐지 모델
   4. rolling_std_cm     : 수위 변동성
   5. drainage_deviation : 정상 배수 패턴과의 차이
 """
+import os
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 import joblib
@@ -63,18 +64,21 @@ def generate_normal_baseline_dataset(n_samples: int = 800, seed: int = 42) -> np
     history: List[float] = [2.0] * 5
 
     for i in range(n_samples):
+        cycle = i // 60
         phase = i % 60
-        if phase < 15:
+        # 정상 강우도 약한 비(~8cm)부터 강한 비(~14cm)까지 완만 상승·완만 배수 패턴을 포함
+        peak_cm = 14.0 if (cycle % 2 == 1) else 9.5
+        if phase < 12:
             # 평상시 저수위 유지 (1.5 ~ 3.5 cm)
             target = 2.2 + rng.normal(0, 0.18)
-        elif phase < 30:
-            # 정상 강우 유입 (완만한 상승: ~0.4~0.7 cm/5s, 최대 ~11cm)
-            target = min(11.5, depth + rng.uniform(0.35, 0.65))
+        elif phase < 32:
+            # 정상 강우 유입 (완만한 상승: ~0.4~0.75 cm/5s)
+            target = min(peak_cm, depth + rng.uniform(0.38, 0.72))
         else:
-            # 정상 배수 (완만한 자연 하강: ~0.3~0.6 cm/5s)
-            target = max(2.0, depth - rng.uniform(0.30, 0.55))
+            # 정상 배수 (완만한 자연 하강: ~0.35~0.65 cm/5s)
+            target = max(2.0, depth - rng.uniform(0.35, 0.65))
 
-        depth = max(0.5, target + rng.normal(0, 0.12))
+        depth = max(0.5, target + rng.normal(0, 0.10))
         feat = extract_features(depth, history, interval_sec=5.0)
         rows.append([feat[name] for name in FEATURE_NAMES])
         history.append(depth)
@@ -112,7 +116,10 @@ class DrainageAnomalyDetector:
             ]
         )
         pipeline.fit(X_normal)
-        joblib.dump(pipeline, self.model_path)
+        # 다중 프로세스(gunicorn 워커 + 수집기) 동시 실행 시 파일 손상 방지를 위한 원자적 저장
+        tmp_path = self.model_path.with_name(f"{self.model_path.name}.{os.getpid()}.tmp")
+        joblib.dump(pipeline, tmp_path)
+        os.replace(tmp_path, self.model_path)
         self.pipeline = pipeline
 
     def predict(self, features: Dict[str, float]) -> Tuple[float, bool]:

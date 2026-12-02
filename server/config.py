@@ -28,6 +28,7 @@ class Config:
 
     MODEL_PATH = str(BASE_DIR / os.getenv("MODEL_PATH", "models/isolation_forest.joblib"))
     TEST_MODE_FILE = str(BASE_DIR / os.getenv("TEST_MODE_FILE", "data/test_mode.json"))
+    TEST_MODE_TTL_MINUTES = int(os.getenv("TEST_MODE_TTL_MINUTES", "30"))
     DEFAULT_DEVICE_ID = os.getenv("DEFAULT_DEVICE_ID", "esp32-drain-01")
 
     FLASK_HOST = os.getenv("FLASK_HOST", "0.0.0.0")
@@ -36,13 +37,21 @@ class Config:
 
 
 def is_test_mode_enabled() -> bool:
-    """모의 테스트 모드 활성 여부 조회 (활성 시 실제 ESP32 수신 무시, dss-sim 모의 데이터만 처리)"""
+    """모의 테스트 모드 활성 여부 조회 (TTL 경과 시 자동 해제하여 실센서 누락 방지)"""
     path = Path(Config.TEST_MODE_FILE)
     if not path.exists():
         return False
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        return bool(data.get("enabled", False))
+        if not bool(data.get("enabled", False)):
+            return False
+        updated_str = data.get("updated_at")
+        if updated_str and Config.TEST_MODE_TTL_MINUTES > 0:
+            updated_dt = datetime.strptime(updated_str, "%Y-%m-%d %H:%M:%S")
+            if (datetime.now() - updated_dt).total_seconds() > Config.TEST_MODE_TTL_MINUTES * 60:
+                set_test_mode(False)
+                return False
+        return True
     except Exception:
         return False
 

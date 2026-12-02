@@ -34,8 +34,10 @@ class DrainageProcessor:
 
         self.db.update_device_status(device_id, "online", received_at_str)
 
-        # 1. 센서 오류 처리
-        if sensor_status != "ok" or payload.get("water_depth_cm") is None:
+        # 1. 센서 오류 처리 (AI 탐지 성과로 부풀려지지 않도록 ai_is_anomaly=0으로 분리)
+        if sensor_status != "ok" or (
+            payload.get("water_depth_cm") is None and payload.get("distance_cm") is None
+        ):
             record = {
                 "device_id": device_id,
                 "seq_no": seq_no,
@@ -51,8 +53,8 @@ class DrainageProcessor:
                 "drainage_deviation": None,
                 "sensor_status": sensor_status,
                 "rssi": rssi,
-                "ai_anomaly_score": 100.0,
-                "ai_is_anomaly": 1,
+                "ai_anomaly_score": None,
+                "ai_is_anomaly": 0,
                 "threshold_is_anomaly": 0,
                 "inspection_needed": 1,
                 "status_label": "SENSOR_ERROR",
@@ -65,38 +67,49 @@ class DrainageProcessor:
                     alert_type="SENSOR_ERROR",
                     severity="CRITICAL",
                     message=f"초음파 센서 측정 오류 발생 ({sensor_status}) - 하드웨어 연결 점검 필요",
-                    ai_score=100.0,
+                    ai_score=None,
                     water_depth_cm=None,
                 )
             record["id"] = log_id
             return record
 
         # 2. 정상 수치 데이터 특징 추출
-        water_depth = float(payload["water_depth_cm"])
-        distance_cm = (
-            float(payload["distance_cm"])
-            if payload.get("distance_cm") is not None
-            else round(max(0.0, float(device["sensor_height_cm"]) - water_depth), 2)
-        )
+        # distance_cm이 전달된 경우 DB의 sensor_height_cm을 단일 기준(Single Source of Truth)으로 수심 계산
+        sensor_height_cm = float(device.get("sensor_height_cm", 30.0))
+        if payload.get("distance_cm") is not None:
+            distance_cm = float(payload["distance_cm"])
+            water_depth = round(max(0.0, sensor_height_cm - distance_cm), 2)
+        else:
+            water_depth = float(payload["water_depth_cm"])
+            distance_cm = round(max(0.0, sensor_height_cm - water_depth), 2)
 
         recent_logs = self.db.get_recent_logs(device_id, limit=8)
-        # 센서 오류(SENSOR_ERROR) 또는 장시간 단절(60초 초과) 이전 이력은 윈도우에서 제외하여
-        # 정상 복구 직후 잔여 오탐을 방지함
+        # 센서 오류(SENSOR_ERROR) 또는 장시간 단절(60초 초과) 이전 이력은 윈도우에서 제외
+        cur_dt = datetime.strptime(measured_at_str, "%Y-%m-%d %H:%M:%S")
         recent_depths = []
+        prev_valid_dt: Optional[datetime] = None
         for r in reversed(recent_logs):
             if r.get("sensor_status") != "ok" or r.get("water_depth_cm") is None:
                 break
             try:
                 r_dt = datetime.strptime(r["measured_at"], "%Y-%m-%d %H:%M:%S")
-                cur_dt = datetime.strptime(measured_at_str, "%Y-%m-%d %H:%M:%S")
                 if abs((cur_dt - r_dt).total_seconds()) > 60:
                     break
+                if prev_valid_dt is None:
+                    prev_valid_dt = r_dt
             except Exception:
                 pass
             recent_depths.append(float(r["water_depth_cm"]))
         recent_depths.reverse()
 
-        features = extract_features(water_depth, recent_depths, interval_sec=5.0)
+        # 실제 직전 측정 시각과의 시간 차이를 사용하여 수위 상승/하강 속도 왜곡 방지
+        if prev_valid_dt is not None:
+            delta_sec = (cur_dt - prev_valid_dt).total_seconds()
+            interval_sec = max(1.0, min(60.0, delta_sec)) if delta_sec > 0 else 5.0
+        else:
+            interval_sec = 5.0
+
+        features = extract_features(water_depth, recent_depths, interval_sec=interval_sec)
         ai_score, ai_is_anomaly = self.detector.predict(features)
 
         warning_depth = float(device.get("warning_depth_cm", 15.0))

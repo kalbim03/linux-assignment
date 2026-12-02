@@ -36,6 +36,14 @@ def health():
     )
 
 
+def _parse_limit(raw_val: str, default: int, max_val: int) -> int:
+    try:
+        val = int(raw_val)
+    except (TypeError, ValueError):
+        return default
+    return max(1, min(val, max_val))
+
+
 @app.route("/api/overview")
 def api_overview():
     device_id = request.args.get("device_id", Config.DEFAULT_DEVICE_ID)
@@ -49,6 +57,7 @@ def api_overview():
             "device": device,
             "latest": latest,
             "stats": stats,
+            "test_mode": is_test_mode_enabled(),
         }
     )
 
@@ -56,7 +65,7 @@ def api_overview():
 @app.route("/api/logs")
 def api_logs():
     device_id = request.args.get("device_id", Config.DEFAULT_DEVICE_ID)
-    limit = min(int(request.args.get("limit", "60")), 500)
+    limit = _parse_limit(request.args.get("limit", "60"), default=60, max_val=500)
     logs = db.get_recent_logs(device_id, limit=limit)
     return jsonify({"device_id": device_id, "count": len(logs), "logs": logs})
 
@@ -64,7 +73,7 @@ def api_logs():
 @app.route("/api/alerts")
 def api_alerts():
     device_id = request.args.get("device_id", Config.DEFAULT_DEVICE_ID)
-    limit = min(int(request.args.get("limit", "30")), 200)
+    limit = _parse_limit(request.args.get("limit", "30"), default=30, max_val=200)
     alerts = db.get_alerts(device_id=device_id, limit=limit)
     return jsonify({"count": len(alerts), "alerts": alerts})
 

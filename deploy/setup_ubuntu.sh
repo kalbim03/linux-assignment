@@ -19,7 +19,8 @@ DB_PASSWORD="${DSS_DB_PASSWORD:-$(openssl rand -hex 12)}"
 MQTT_USER="${DSS_MQTT_USER:-}"
 MQTT_PASSWORD="${DSS_MQTT_PASSWORD:-}"
 
-echo "[1/7] 시스템 패키지 업데이트 및 필수 패키지 설치..."
+echo "[1/7] 시스템 패키지 업데이트, 시간대(KST) 및 필수 패키지 설치..."
+timedatectl set-timezone Asia/Seoul || true
 apt-get update -y
 apt-get install -y \
     python3 python3-venv python3-pip \

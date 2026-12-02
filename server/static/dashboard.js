@@ -117,7 +117,12 @@ async function fetchDashboard() {
   }
 }
 
-function renderOverview({ device, latest, stats }) {
+function renderOverview({ device, latest, stats, test_mode }) {
+  const banner = document.getElementById("testModeBanner");
+  if (banner) {
+    banner.style.display = test_mode ? "block" : "none";
+  }
+
   const mqttBadge = document.getElementById("mqttBadge");
   const isOnline = device && device.mqtt_status === "online";
   mqttBadge.textContent = isOnline ? "MQTT: 연결됨" : "MQTT: 오프라인";
