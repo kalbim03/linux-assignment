@@ -1,22 +1,22 @@
 /*
  * 삼척시 도로변 개방형 배수로 수위·배수 이상 감지 DSS
- * ESP32 + A02YYUW 방수형 초음파 거리센서 + MQTT 펌웨어
+ * ESP32 + HC-SR04P (3.3V~5V 초음파 거리센서, GPIO Trig/Echo 모드) + MQTT 펌웨어
  *
  * [필요 라이브러리 (Arduino IDE / PlatformIO)]
  *  - PubSubClient (by Nick O'Leary)
  *  - ArduinoJson (v7 이상 권장)
  *
- * [A02YYUW 배선 (UART 9600bps)]
- *  - Red (VCC)   -> ESP32 5V 또는 3.3V (A02YYUW는 3.3V~5V 지원)
- *  - Black (GND) -> ESP32 GND
- *  - Yellow (TX) -> ESP32 GPIO 16 (RX2)
- *  - White (RX)  -> ESP32 GPIO 17 (TX2) (자동 출력 모드에서는 미연결 가능)
+ * [HC-SR04P 배선 (RCWL-9600, 3.3V 직결 가능 - 저항 분배 불필요)]
+ *  - Vcc  -> ESP32 3V3
+ *  - Trig -> ESP32 GPIO 5
+ *  - Echo -> ESP32 GPIO 18
+ *  - Gnd  -> ESP32 GND
+ *  * 뒷면 R5(UART), R4(IIC) 패드가 비어있는 기본 GPIO(Trig/Echo) 모드 기준
  */
 
 #include <WiFi.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
-#include <HardwareSerial.h>
 #include <time.h>
 
 // ===================== 사용자 환경 설정 =====================
@@ -34,18 +34,17 @@ String topicStatus          = String("samcheok/drainage/") + DEVICE_ID + "/statu
 
 // 배수로 모형 설정 (실제 모형 높이에 맞게 보정)
 const float SENSOR_HEIGHT_CM     = 30.0f;  // 바닥부터 센서까지 거리(cm)
-const float MIN_VALID_DIST_CM    = 3.0f;   // A02YYUW 최소 측정 거리(3cm)
-const float MAX_VALID_DIST_CM    = 450.0f; // A02YYUW 최대 측정 거리(450cm)
+const float MIN_VALID_DIST_CM    = 2.0f;   // HC-SR04P 최소 측정 거리(2cm)
+const float MAX_VALID_DIST_CM    = 400.0f; // HC-SR04P 최대 측정 거리(400cm)
 
 // 측정 및 전송 주기 (기획안 목표: 5초)
 const unsigned long PUBLISH_INTERVAL_MS = 5000UL;
 const int SAMPLE_COUNT = 5;                // 중앙값 필터 샘플 수
 
-// UART2 핀 설정 (A02YYUW)
-static const int SENSOR_RX_PIN = 16;
-static const int SENSOR_TX_PIN = 17;
+// GPIO 핀 설정 (HC-SR04P)
+static const int TRIG_PIN = 5;
+static const int ECHO_PIN = 18;
 
-HardwareSerial SensorSerial(2);
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
 
@@ -55,7 +54,7 @@ unsigned long seqNo = 0;
 struct SensorReading {
     bool valid;
     float distanceCm;
-    String status; // "ok", "timeout", "checksum_error", "out_of_range"
+    String status; // "ok", "timeout", "out_of_range"
 };
 
 // ===================== Wi-Fi & NTP =====================
@@ -112,49 +111,33 @@ bool connectMQTT() {
     return false;
 }
 
-// ===================== A02YYUW 단일 프레임 읽기 =====================
-// 프레임 형식: [0xFF] [DATA_H] [DATA_L] [SUM]  (거리 단위: mm)
-SensorReading readA02YYUWSingle(unsigned long timeoutMs = 300) {
+// ===================== HC-SR04P 단일 거리 측정 =====================
+// Trig 10us HIGH 펄스 송신 후 Echo HIGH 유지 시간(us)으로 거리(cm) 계산
+SensorReading readHCSR04PSingle(unsigned long timeoutUs = 30000UL) {
     SensorReading res = {false, -1.0f, "timeout"};
 
-    // 오래된 버퍼 비우기
-    while (SensorSerial.available() > 16) {
-        SensorSerial.read();
+    digitalWrite(TRIG_PIN, LOW);
+    delayMicroseconds(2);
+    digitalWrite(TRIG_PIN, HIGH);
+    delayMicroseconds(10);
+    digitalWrite(TRIG_PIN, LOW);
+
+    unsigned long durationUs = pulseIn(ECHO_PIN, HIGH, timeoutUs);
+    if (durationUs == 0) {
+        return res; // timeout (응답 없음 / 단선)
     }
 
-    unsigned long start = millis();
-    uint8_t frame[4];
+    // 음속 343m/s (0.0343 cm/us), 왕복 거리이므로 2로 나눔
+    float distanceCm = (durationUs * 0.0343f) / 2.0f;
 
-    while (millis() - start < timeoutMs) {
-        if (SensorSerial.available() >= 4) {
-            if (SensorSerial.read() == 0xFF) {
-                frame[0] = 0xFF;
-                frame[1] = SensorSerial.read();
-                frame[2] = SensorSerial.read();
-                frame[3] = SensorSerial.read();
-
-                uint8_t checksum = (frame[0] + frame[1] + frame[2]) & 0xFF;
-                if (checksum != frame[3]) {
-                    res.status = "checksum_error";
-                    continue;
-                }
-
-                int distanceMm = (frame[1] << 8) + frame[2];
-                float distanceCm = distanceMm / 10.0f;
-
-                if (distanceCm < MIN_VALID_DIST_CM || distanceCm > MAX_VALID_DIST_CM) {
-                    res.status = "out_of_range";
-                    return res;
-                }
-
-                res.valid = true;
-                res.distanceCm = distanceCm;
-                res.status = "ok";
-                return res;
-            }
-        }
-        delay(5);
+    if (distanceCm < MIN_VALID_DIST_CM || distanceCm > MAX_VALID_DIST_CM) {
+        res.status = "out_of_range";
+        return res;
     }
+
+    res.valid = true;
+    res.distanceCm = distanceCm;
+    res.status = "ok";
     return res;
 }
 
@@ -165,13 +148,13 @@ SensorReading readFilteredDistance() {
     String lastError = "timeout";
 
     for (int i = 0; i < SAMPLE_COUNT; i++) {
-        SensorReading r = readA02YYUWSingle(300);
+        SensorReading r = readHCSR04PSingle(30000UL);
         if (r.valid) {
             samples[validCount++] = r.distanceCm;
         } else {
             lastError = r.status;
         }
-        delay(60);
+        delay(60); // 초음파 잔향(에코) 간섭 방지 대기
     }
 
     if (validCount == 0) {
@@ -208,9 +191,12 @@ String getIsoTimestamp() {
 void setup() {
     Serial.begin(115200);
     delay(500);
-    Serial.println("\n=== Samcheok Drainage DSS - ESP32 Sensor Node ===");
+    Serial.println("\n=== Samcheok Drainage DSS - ESP32 (HC-SR04P) Sensor Node ===");
 
-    SensorSerial.begin(9600, SERIAL_8N1, SENSOR_RX_PIN, SENSOR_TX_PIN);
+    pinMode(TRIG_PIN, OUTPUT);
+    pinMode(ECHO_PIN, INPUT);
+    digitalWrite(TRIG_PIN, LOW);
+
     mqttClient.setServer(MQTT_BROKER, MQTT_PORT);
     mqttClient.setKeepAlive(15);
 

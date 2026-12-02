@@ -4,11 +4,11 @@
 P3L 기반 Linux OS(Ubuntu) IoT·AI 통합 시스템 프로젝트 소프트웨어 프로토타입입니다.
 
 ```text
-[A02YYUW 초음파 센서] ─UART─▶ [ESP32] ─Wi-Fi/MQTT─▶ [Raspberry Pi 4 (Ubuntu Linux)]
-                                                         ├─ Mosquitto (MQTT Broker)
-                                                         ├─ mqtt_collector.py (전처리 + Isolation Forest)
-                                                         ├─ MariaDB (측정/AI/경고 이력 저장)
-                                                         └─ Flask + Chart.js (관리자 웹 대시보드)
+[HC-SR04P 초음파 센서] ─GPIO(3.3V)─▶ [ESP32] ─Wi-Fi/MQTT─▶ [Raspberry Pi 4 (Ubuntu Linux)]
+                                                               ├─ Mosquitto (MQTT Broker)
+                                                               ├─ mqtt_collector.py (전처리 + Isolation Forest)
+                                                               ├─ MariaDB (측정/AI/경고 이력 저장)
+                                                               └─ Flask + Chart.js (관리자 웹 대시보드)
 ```
 
 ---
@@ -27,7 +27,7 @@ samcheok-drainage-dss/
 │       └── drainage-web.service         # Flask 웹 서버(Gunicorn) 자동 실행/복구 유닛
 ├── esp32/
 │   └── drainage_sensor/
-│       └── drainage_sensor.ino          # A02YYUW(UART) + 중앙값 필터 + MQTT LWT 펌웨어
+│       └── drainage_sensor.ino          # HC-SR04P(3.3V Trig/Echo) + 중앙값 필터 + MQTT LWT 펌웨어
 ├── scripts/
 │   ├── evaluate_ai.py                   # Isolation Forest vs 단순 임계값 정량 평가
 │   └── simulate_esp32.py                # 가상 ESP32 시뮬레이터 (direct / mqtt 모드)
@@ -92,7 +92,7 @@ python -m server.app
 | 평가 항목 | 배점 | 구현 파일 / 검증 방법 |
 |---|---|---|
 | Ubuntu Linux 환경 구성 및 운영 | 15점 | `deploy/setup_ubuntu.sh`, `deploy/systemd/*.service`, UFW 방화벽, 재부팅 자동 복구 |
-| 센서 및 ESP32 구현 | 10점 | `esp32/drainage_sensor/drainage_sensor.ino` (A02YYUW UART 체크섬, 5샘플 중앙값 필터) |
+| 센서 및 ESP32 구현 | 10점 | `esp32/drainage_sensor/drainage_sensor.ino` (HC-SR04P 3.3V Trig/Echo, 5샘플 중앙값 필터) |
 | MQTT 통신 구현 | 10점 | `deploy/mosquitto/drainage.conf`, `server/mqtt_collector.py`, LWT(`online`/`offline`), 자동 재연결 |
 | 데이터베이스 구현 | 10점 | `db/schema.sql`, `server/db.py` (3개 정규화 테이블, 중복 방지 UNIQUE 제약) |
 | AI 데이터 처리 | 10점 | `server/ai_model.py`, `scripts/evaluate_ai.py` (5종 특징 + Isolation Forest vs 임계값 비교) |
