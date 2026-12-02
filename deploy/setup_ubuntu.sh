@@ -23,6 +23,7 @@ echo "[1/7] 시스템 패키지 업데이트 및 필수 패키지 설치..."
 apt-get update -y
 apt-get install -y \
     python3 python3-venv python3-pip \
+    python3-numpy python3-scipy python3-sklearn python3-joblib \
     mosquitto mosquitto-clients \
     mariadb-server mariadb-client \
     ufw openssh-server curl openssl
@@ -63,7 +64,8 @@ FLUSH PRIVILEGES;
 SQL
 
 echo "[5/7] Python 가상환경 구성 및 .env 보안 설정..."
-sudo -u "${APP_USER}" python3 -m venv "${PROJECT_DIR}/.venv"
+rm -rf "${PROJECT_DIR}/.venv"
+sudo -u "${APP_USER}" python3 -m venv --system-site-packages "${PROJECT_DIR}/.venv"
 sudo -u "${APP_USER}" "${PROJECT_DIR}/.venv/bin/pip" install --upgrade pip
 sudo -u "${APP_USER}" "${PROJECT_DIR}/.venv/bin/pip" install -r "${PROJECT_DIR}/requirements.txt"
 
