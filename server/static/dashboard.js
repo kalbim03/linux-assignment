@@ -33,7 +33,7 @@ function initCharts() {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      animation: { duration: 150 },
+      animation: false,
       scales: {
         x: { ticks: { color: "#94a3b8", maxTicksLimit: 8 }, grid: { color: "#1e293b" } },
         y: { beginAtZero: true, suggestedMax: 25, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } },
@@ -70,7 +70,7 @@ function initCharts() {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      animation: { duration: 150 },
+      animation: false,
       scales: {
         x: { ticks: { color: "#94a3b8", maxTicksLimit: 8 }, grid: { color: "#1e293b" } },
         y: { min: 0, max: 100, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } },
@@ -312,4 +312,4 @@ document.getElementById("streamInterval")?.addEventListener("change", () => {
 
 initCharts();
 fetchDashboard();
-setInterval(fetchDashboard, 1000);
+setInterval(fetchDashboard, 500);
