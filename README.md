@@ -20,6 +20,7 @@ samcheok-drainage-dss/
 ├── db/
 │   └── schema.sql                       # MariaDB 테이블 및 인덱스 스키마
 ├── deploy/
+│   ├── dss-sim                          # 리눅스 CLI 모의 테스트 래퍼 (/usr/local/bin/dss-sim)
 │   ├── setup_ubuntu.sh                  # Raspberry Pi Ubuntu 원클릭 환경 구축 스크립트
 │   ├── mosquitto/drainage.conf          # Mosquitto 브로커 설정
 │   └── systemd/
@@ -30,6 +31,7 @@ samcheok-drainage-dss/
 │       └── drainage_sensor.ino          # HC-SR04P(3.3V Trig/Echo) + 중앙값 필터 + MQTT LWT 펌웨어
 ├── scripts/
 │   ├── evaluate_ai.py                   # Isolation Forest vs 단순 임계값 정량 평가
+│   ├── mock_test.py                     # 리눅스 단발성 CLI 모의 테스트 도구 (MQTT / Direct)
 │   └── simulate_esp32.py                # 가상 ESP32 시뮬레이터 (direct / mqtt 모드)
 ├── server/
 │   ├── config.py                        # 환경변수(.env) 로드
@@ -84,6 +86,46 @@ python -m server.app
    # 재부팅 후 확인
    systemctl status mosquitto mariadb drainage-collector drainage-web
    ```
+
+---
+
+## 3-1. 리눅스 터미널 모의 테스트 (`dss-sim`)
+
+실제 배수로 모형에 물을 넣었다 뺐다 하지 않고, 리눅스 터미널에서 명령어 한 줄로 원하는 수위·이상·장애 상황을 즉시 재현할 수 있습니다.
+기본적으로 실제 Mosquitto 브로커로 MQTT 메시지를 발행하여 `Mosquitto -> mqtt_collector -> MariaDB -> 웹 대시보드` 전체 파이프라인을 검증하며, 브로커가 없는 PC 환경에서는 `--mode direct` 옵션을 붙여 로컬 DB/AI에 바로 주입할 수 있습니다.
+
+> `sudo bash deploy/setup_ubuntu.sh` 실행 시 `/usr/local/bin/dss-sim`이 자동 등록됩니다. (수동 실행 시: `./deploy/dss-sim <명령어>` 또는 `python -m scripts.mock_test <명령어>`)
+
+| 명령어 | 재현되는 상황 | 기대 결과 / 경고 유형 |
+|---|---|---|
+| `dss-sim normal` | 정상 저수위/배수 유지 (2.4~3.3cm) | `NORMAL` |
+| `dss-sim rapid` | 급격한 수위 상승 | `ANOMALY` (`RAPID_RISE`) |
+| `dss-sim delay` | 임계값 미만 고수위(13.5cm) 정체 | `ANOMALY` (`DRAINAGE_DELAY`, AI 단독 탐지) |
+| `dss-sim irregular` | 불규칙한 수위 출렁임 | `ANOMALY` (`IRREGULAR_PATTERN`) |
+| `dss-sim warning` | 주의 수위(15cm 이상) 도달 | `WARNING` / `ANOMALY` |
+| `dss-sim critical` | 위험 수위(22cm 이상) 초과 | `ANOMALY` (`CRITICAL` / `THRESHOLD`) |
+| `dss-sim error` | 초음파 센서 오류 (`--type checksum_error\|out_of_range\|timeout`) | `SENSOR_ERROR` (`CRITICAL`) |
+| `dss-sim offline` / `online` | ESP32 통신 끊김(LWT) / 복구 | `MQTT_OFFLINE` 경고 / `online` 복구 |
+| `dss-sim depth 18.5` | 원하는 수위(cm) 직접 주입 (`depth 3 8 14 23` 다건 가능) | 지정 수위 즉시 반영 |
+| `dss-sim ramp 2 22 --steps 6` | 시작→목표 수위 단계별 변화 (물 채우기/빼기 모의) | 단계별 수위 변화 반영 |
+| `dss-sim demo` | 전체 시나리오 순차 자동 실행 | 전 항목 일괄 검증 |
+| `dss-sim status` | 현재 장치 상태, 최근 로그 5건, 최근 경고 5건 조회 | 터미널 상태 리포트 |
+| `dss-sim testmode on` / `off` / `status` | ESP32 전원을 끄지 않고 실제 센서 수신 차단/재개 | `ON` 시 `dss-sim` 데이터만 대시보드 반영 |
+| `dss-sim reset --yes` | 테스트 로그/경고 데이터 초기화 | DB 초기화 |
+
+```bash
+# Ubuntu(Raspberry Pi)에서 ESP32가 켜진 상태 그대로 모의 테스트
+dss-sim testmode on            # 실제 ESP32 데이터 수신 잠시 차단
+dss-sim normal                 # 정상 상태 확인
+dss-sim delay                  # 배수 지연(AI 단독 탐지) 대시보드 확인
+dss-sim ramp 3 23 --steps 6    # 물 채우기 시뮬레이션
+dss-sim status                 # 현재 상태 및 경고 요약 확인
+dss-sim testmode off           # 실제 ESP32 센서 수신 복구
+
+# 브로커 없는 로컬 PC(SQLite) 테스트
+python -m scripts.mock_test rapid --mode direct
+python -m scripts.mock_test depth 13.5 13.5 13.5 13.5 13.5 13.5 --mode direct
+```
 
 ---
 

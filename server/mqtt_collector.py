@@ -10,7 +10,7 @@ import time
 import paho.mqtt.client as mqtt
 
 from server.ai_model import DrainageAnomalyDetector
-from server.config import Config
+from server.config import Config, is_test_mode_enabled, set_test_mode
 from server.db import Database
 from server.processor import DrainageProcessor
 
@@ -33,8 +33,20 @@ def main() -> None:
     def on_connect(c, userdata, flags, reason_code, properties):
         if reason_code == 0:
             logger.info("MQTT 브로커 연결 성공 (%s:%s)", Config.MQTT_HOST, Config.MQTT_PORT)
-            c.subscribe([(Config.MQTT_TOPIC_DATA, 1), (Config.MQTT_TOPIC_STATUS, 1)])
-            logger.info("토픽 구독 완료: %s, %s", Config.MQTT_TOPIC_DATA, Config.MQTT_TOPIC_STATUS)
+            c.subscribe(
+                [
+                    (Config.MQTT_TOPIC_DATA, 1),
+                    (Config.MQTT_TOPIC_STATUS, 1),
+                    (Config.MQTT_TOPIC_CONTROL, 1),
+                ]
+            )
+            logger.info(
+                "토픽 구독 완료: %s, %s, %s (현재 테스트모드=%s)",
+                Config.MQTT_TOPIC_DATA,
+                Config.MQTT_TOPIC_STATUS,
+                Config.MQTT_TOPIC_CONTROL,
+                "ON" if is_test_mode_enabled() else "OFF",
+            )
         else:
             logger.error("MQTT 연결 실패: reason_code=%s", reason_code)
 
@@ -47,6 +59,19 @@ def main() -> None:
             payload = json.loads(msg.payload.decode("utf-8"))
         except Exception as exc:
             logger.error("JSON 파싱 오류 [%s]: %s", topic, exc)
+            return
+
+        if topic == Config.MQTT_TOPIC_CONTROL:
+            enabled = bool(payload.get("enabled", False))
+            set_test_mode(enabled)
+            if enabled:
+                logger.info("[TESTMODE] 활성화됨 - 실제 ESP32 수신을 무시하고 모의 데이터(source=mock)만 처리합니다.")
+            else:
+                logger.info("[TESTMODE] 비활성화됨 - 실제 ESP32 센서 데이터 수신을 재개합니다.")
+            return
+
+        if is_test_mode_enabled() and payload.get("source") != "mock":
+            logger.info("[TESTMODE] 실제 센서 메시지 무시 [%s] (테스트 모드 ON)", topic)
             return
 
         if topic.endswith("/status"):

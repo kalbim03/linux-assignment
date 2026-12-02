@@ -9,6 +9,7 @@ __pycache__/
 .env
 data/*.db
 data/*.sqlite*
+data/test_mode.json
 models/*.joblib
 
 # OS / IDE

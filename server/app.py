@@ -7,7 +7,7 @@ import random
 from flask import Flask, jsonify, render_template, request
 
 from server.ai_model import DrainageAnomalyDetector
-from server.config import Config
+from server.config import Config, is_test_mode_enabled
 from server.db import Database
 from server.processor import DrainageProcessor
 
@@ -26,7 +26,14 @@ def index():
 
 @app.route("/api/health")
 def health():
-    return jsonify({"status": "ok", "db_backend": db.backend, "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
+    return jsonify(
+        {
+            "status": "ok",
+            "db_backend": db.backend,
+            "test_mode": is_test_mode_enabled(),
+            "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+    )
 
 
 @app.route("/api/overview")

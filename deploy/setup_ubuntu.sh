@@ -90,6 +90,9 @@ systemctl daemon-reload
 systemctl enable drainage-collector.service drainage-web.service
 systemctl restart drainage-collector.service drainage-web.service
 
+chmod +x "${PROJECT_DIR}/deploy/dss-sim"
+ln -sf "${PROJECT_DIR}/deploy/dss-sim" /usr/local/bin/dss-sim
+
 echo "[7/7] 서비스 상태 확인..."
 systemctl --no-pager is-active mosquitto mariadb drainage-collector.service drainage-web.service || true
 
@@ -100,4 +103,5 @@ echo " - 웹 대시보드 : http://${IP_ADDR}:5000"
 echo " - MQTT 브로커 : ${IP_ADDR}:1883"
 echo " - DB 계정/비번: ${DB_USER} / (.env 파일에 chmod 600으로 저장됨)"
 echo " - 검증 실행   : sudo bash deploy/verify_ubuntu.sh"
+echo " - 모의 테스트 : dss-sim --help  (예: dss-sim rapid / dss-sim delay)"
 echo "======================================================================"

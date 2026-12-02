@@ -274,3 +274,25 @@ class Database:
                 "sensor_errors": int(row.get("sensor_errors") or 0),
                 "avg_latency_ms": round(float(row.get("avg_latency_ms") or 0.0), 1),
             }
+
+    def clear_test_data(self, device_id: Optional[str] = None) -> Dict[str, int]:
+        """모의 테스트 후 로그 및 경고 이력 초기화"""
+        with self._connect() as conn:
+            cur = conn.cursor()
+            if device_id:
+                cur.execute(self._ph("DELETE FROM alert_history WHERE device_id = %s"), (device_id,))
+                deleted_alerts = cur.rowcount
+                cur.execute(self._ph("DELETE FROM water_level_logs WHERE device_id = %s"), (device_id,))
+                deleted_logs = cur.rowcount
+                cur.execute(
+                    self._ph("UPDATE devices SET mqtt_status = 'offline', last_seen_at = NULL WHERE device_id = %s"),
+                    (device_id,),
+                )
+            else:
+                cur.execute("DELETE FROM alert_history")
+                deleted_alerts = cur.rowcount
+                cur.execute("DELETE FROM water_level_logs")
+                deleted_logs = cur.rowcount
+                cur.execute("UPDATE devices SET mqtt_status = 'offline', last_seen_at = NULL")
+            conn.commit()
+            return {"deleted_logs": int(deleted_logs), "deleted_alerts": int(deleted_alerts)}
