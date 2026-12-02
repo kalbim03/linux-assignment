@@ -33,6 +33,7 @@ function initCharts() {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      animation: { duration: 150 },
       scales: {
         x: { ticks: { color: "#94a3b8", maxTicksLimit: 8 }, grid: { color: "#1e293b" } },
         y: { beginAtZero: true, suggestedMax: 25, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } },
@@ -69,6 +70,7 @@ function initCharts() {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      animation: { duration: 150 },
       scales: {
         x: { ticks: { color: "#94a3b8", maxTicksLimit: 8 }, grid: { color: "#1e293b" } },
         y: { min: 0, max: 100, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } },
@@ -88,12 +90,16 @@ function statusKorean(label) {
   return map[label] || label;
 }
 
+let isFetching = false;
+
 async function fetchDashboard() {
+  if (isFetching) return;
+  isFetching = true;
   try {
     const [ovRes, logsRes, alertsRes] = await Promise.all([
-      fetch(`/api/overview?device_id=${encodeURIComponent(deviceId)}`),
-      fetch(`/api/logs?device_id=${encodeURIComponent(deviceId)}&limit=40`),
-      fetch(`/api/alerts?device_id=${encodeURIComponent(deviceId)}&limit=25`),
+      fetch(`/api/overview?device_id=${encodeURIComponent(deviceId)}`, { cache: "no-store" }),
+      fetch(`/api/logs?device_id=${encodeURIComponent(deviceId)}&limit=40`, { cache: "no-store" }),
+      fetch(`/api/alerts?device_id=${encodeURIComponent(deviceId)}&limit=25`, { cache: "no-store" }),
     ]);
 
     const overview = await ovRes.json();
@@ -106,6 +112,8 @@ async function fetchDashboard() {
     renderAlertsTable(alertsData.alerts || []);
   } catch (err) {
     console.error("대시보드 갱신 실패:", err);
+  } finally {
+    isFetching = false;
   }
 }
 
@@ -277,7 +285,7 @@ function toggleAutoStream() {
     streamTimer = null;
     btn.textContent = "▶ 실시간 자동 시연 시작";
     btn.classList.remove("active");
-    statusEl.textContent = "대기 중 (5초 주기 갱신)";
+    statusEl.textContent = "대기 중 (1초 주기 실시간 갱신)";
     statusEl.style.color = "";
     return;
   }
@@ -299,4 +307,4 @@ document.getElementById("streamInterval")?.addEventListener("change", () => {
 
 initCharts();
 fetchDashboard();
-setInterval(fetchDashboard, 5000);
+setInterval(fetchDashboard, 1000);
