@@ -131,7 +131,7 @@ class DrainageProcessor:
             status_label = "ANOMALY"
             inspection_needed = 1
             severity = "CRITICAL" if ai_score >= 80.0 else "WARNING"
-            if features["rate_cm_per_min"] >= 15.0:
+            if features["rate_cm_per_min"] >= 15.0 and features["delta_depth_cm"] >= 1.5:
                 alert_type = "RAPID_RISE"
                 reason = f"수위 급상승 감지 (+{features['rate_cm_per_min']:.1f} cm/min, AI 점수 {ai_score})"
             elif features["rolling_std_cm"] >= 2.2:

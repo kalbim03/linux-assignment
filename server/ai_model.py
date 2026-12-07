@@ -33,7 +33,9 @@ def extract_features(current_depth: float, recent_depths: List[float], interval_
     prev_depth = recent_depths[-1] if recent_depths else current_depth
 
     delta_depth = current_depth - prev_depth
-    rate_cm_per_min = (delta_depth / max(interval_sec, 1.0)) * 60.0
+    # 1초 주기 초음파 센서 미세 노이즈(±0.7cm 이내)가 분당 속도로 60배 증폭되는 현상 완화
+    effective_delta = 0.0 if (abs(delta_depth) < 0.75 and interval_sec <= 2.0) else delta_depth
+    rate_cm_per_min = (effective_delta / max(interval_sec, 1.0)) * 60.0
     rolling_mean = float(np.mean(window))
     rolling_std = float(np.std(window))
 
@@ -60,25 +62,34 @@ def generate_normal_baseline_dataset(n_samples: int = 800, seed: int = 42) -> np
     rng = np.random.default_rng(seed)
     rows: List[List[float]] = []
 
-    depth = 2.0
-    history: List[float] = [2.0] * 5
+    depth = 0.0
+    history: List[float] = [0.0] * 5
 
     for i in range(n_samples):
         cycle = i // 60
         phase = i % 60
-        # 정상 강우도 약한 비(~8cm)부터 강한 비(~14cm)까지 완만 상승·완만 배수 패턴을 포함
+        # 정상 강우: 완전 건조(0cm) + 평시 저수위(~2.5cm) + 약한 비(~9.5cm) + 강한 비(~14cm) 완만 상승·배수
         peak_cm = 14.0 if (cycle % 2 == 1) else 9.5
-        if phase < 12:
-            # 평상시 저수위 유지 (1.5 ~ 3.5 cm)
-            target = 2.2 + rng.normal(0, 0.18)
-        elif phase < 32:
+        if phase < 14:
+            # 완전 건조 / 바닥 상태 (0.0 cm 유지)
+            depth = 0.0 if (phase % 3 != 0) else max(0.0, rng.normal(0.15, 0.12))
+            feat = extract_features(depth, history, interval_sec=5.0)
+            rows.append([feat[name] for name in FEATURE_NAMES])
+            history.append(depth)
+            if len(history) > 10:
+                history.pop(0)
+            continue
+        elif phase < 22:
+            # 평상시 저수위 유지 (1.0 ~ 3.2 cm)
+            target = 2.0 + rng.normal(0, 0.22)
+        elif phase < 38:
             # 정상 강우 유입 (완만한 상승: ~0.4~0.75 cm/5s)
             target = min(peak_cm, depth + rng.uniform(0.38, 0.72))
         else:
-            # 정상 배수 (완만한 자연 하강: ~0.35~0.65 cm/5s)
-            target = max(2.0, depth - rng.uniform(0.35, 0.65))
+            # 정상 배수 (완만한 자연 하강 후 0cm 복귀)
+            target = max(0.0, depth - rng.uniform(0.35, 0.65))
 
-        depth = max(0.5, target + rng.normal(0, 0.10))
+        depth = max(0.0, target + rng.normal(0, 0.12))
         feat = extract_features(depth, history, interval_sec=5.0)
         rows.append([feat[name] for name in FEATURE_NAMES])
         history.append(depth)
@@ -132,9 +143,8 @@ class DrainageAnomalyDetector:
         x = np.array([[features[name] for name in FEATURE_NAMES]], dtype=float)
         # decision_function: 양수=정상, 음수=이상
         raw_score = float(self.pipeline.decision_function(x)[0])
-        pred = int(self.pipeline.predict(x)[0])  # 1: normal, -1: anomaly
 
-        # 0~100 직관 점수로 정규화 (raw_score 0.0 ≈ 50점, 음수일수록 100에 근접)
-        normalized_score = float(np.clip((0.15 - raw_score) / 0.35 * 100.0, 0.0, 100.0))
-        is_anomaly = (pred == -1) or (normalized_score >= 65.0)
+        # 0~100 직관 점수로 정규화: decision_function == 0.0 이 정확히 65.0점(차트 판정 기준선)에 일치
+        normalized_score = float(np.clip(65.0 - raw_score * 320.0, 0.0, 100.0))
+        is_anomaly = normalized_score >= 65.0
         return round(normalized_score, 2), is_anomaly
