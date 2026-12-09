@@ -24,6 +24,11 @@ def index():
     return render_template("index.html", default_device_id=Config.DEFAULT_DEVICE_ID)
 
 
+@app.route("/classic")
+def classic():
+    return render_template("classic.html", default_device_id=Config.DEFAULT_DEVICE_ID)
+
+
 @app.route("/api/health")
 def health():
     return jsonify(
@@ -42,6 +47,12 @@ def _parse_limit(raw_val: str, default: int, max_val: int) -> int:
     except (TypeError, ValueError):
         return default
     return max(1, min(val, max_val))
+
+
+@app.route("/api/devices")
+def api_devices():
+    devices = db.get_all_devices_summary()
+    return jsonify({"count": len(devices), "devices": devices})
 
 
 @app.route("/api/overview")

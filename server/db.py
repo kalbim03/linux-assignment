@@ -171,6 +171,30 @@ class Database:
             row = cur.fetchone()
             return self._row_to_dict(row) if row else None
 
+    def get_all_devices_summary(self) -> List[Dict[str, Any]]:
+        """등록된 모든 장치와 각 장치의 최신 측정 로그 1건을 함께 조회"""
+        with self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT * FROM devices ORDER BY device_id ASC")
+            devices = [self._row_to_dict(r) for r in cur.fetchall()]
+            result: List[Dict[str, Any]] = []
+            for dev in devices:
+                cur.execute(
+                    self._ph(
+                        "SELECT * FROM water_level_logs WHERE device_id = %s "
+                        "ORDER BY id DESC LIMIT 1"
+                    ),
+                    (dev["device_id"],),
+                )
+                latest_row = cur.fetchone()
+                result.append(
+                    {
+                        "device": dev,
+                        "latest": self._row_to_dict(latest_row) if latest_row else None,
+                    }
+                )
+            return result
+
     def get_recent_logs(self, device_id: str, limit: int = 30) -> List[Dict[str, Any]]:
         with self._connect() as conn:
             cur = conn.cursor()
