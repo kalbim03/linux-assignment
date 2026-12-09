@@ -194,10 +194,13 @@ function updateLiveMapMarkers() {
     .filter((n) => n.live && n.deviceId)
     .forEach((liveNode) => {
       const color = liveNode.status === "위험" ? "#ff5867" : liveNode.status === "주의" ? "#ffc34d" : "#45dfa7";
+      const tag = liveNode.deviceId === "esp32-drain-01" ? "LIVE #1" : "LIVE #2";
+      const tooltipText = `[${tag}] ${liveNode.cm.toFixed(1)}cm · ${liveNode.status}`;
       ["samcheok-map", "samcheok-alarm-map"].forEach((mapId) => {
         const m = liveMarkers[`${mapId}:${liveNode.deviceId}`];
         if (!m) return;
         m.setStyle({ fillColor: color });
+        m.setTooltipContent(tooltipText);
         m.setPopupContent(
           `<b>${liveNode.id}</b><br>장치: ${liveNode.deviceId}<br>상태: ${liveNode.status}<br>수위: ${liveNode.cm.toFixed(2)} cm<br>AI 점수: ${liveNode.ai.toFixed(1)} / 100`
         );
