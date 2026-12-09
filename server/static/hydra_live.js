@@ -1,5 +1,18 @@
-const deviceId = document.body.dataset.deviceId || "esp32-drain-01";
-const LIVE_NODE_ID = "삼척 배수로 모형 #1 (LIVE)";
+let activeDeviceId = document.body.dataset.deviceId || "esp32-drain-01";
+const LIVE_DEVICE_META = {
+  "esp32-drain-01": { label: "삼척 배수로 #1 (LIVE)", lat: 37.4548, lng: 129.1588 },
+  "esp32-drain-02": { label: "삼척 배수로 #2 (LIVE)", lat: 37.4522, lng: 129.1714 },
+};
+
+function switchActiveDevice(newId) {
+  activeDeviceId = newId;
+  const sel = document.getElementById("deviceSelect");
+  if (sel && sel.value !== newId) sel.value = newId;
+  const meta = document.getElementById("featuredTitleMeta");
+  if (meta) meta.textContent = `${activeDeviceId} · 0.5초 실시간 갱신`;
+  selectedTrendId = LIVE_DEVICE_META[newId]?.label || newId;
+  fetchDashboard();
+}
 
 // ===== 1. HYDRA 배경 모션 애니메이션 =====
 (() => {
@@ -117,10 +130,10 @@ function showPage(id) {
   }
 }
 
-// ===== 3. 삼척 시범 구역 노드 (1번 노드는 실제 ESP32 LIVE 연동) =====
+// ===== 3. 삼척 시범 구역 노드 (1·2번 노드는 실제 ESP32 #1/#2 LIVE 연동) =====
 const samcheokNodes = [
-  { id: LIVE_NODE_ID, live: true, lat: 37.4548, lng: 129.1588, status: "정상", cm: 0.0, ai: 0.0, warn: 15, crit: 22 },
-  { id: "오십천 하류", live: false, lat: 37.4522, lng: 129.1714, status: "정상", cm: 6.4, ai: 21.0, warn: 15, crit: 22 },
+  { id: LIVE_DEVICE_META["esp32-drain-01"].label, deviceId: "esp32-drain-01", live: true, lat: 37.4548, lng: 129.1588, status: "대기", cm: 0.0, ai: 0.0, warn: 15, crit: 22 },
+  { id: LIVE_DEVICE_META["esp32-drain-02"].label, deviceId: "esp32-drain-02", live: true, lat: 37.4522, lng: 129.1714, status: "대기", cm: 0.0, ai: 0.0, warn: 15, crit: 22 },
   { id: "남양지구 배수로", live: false, lat: 37.4458, lng: 129.1606, status: "정상", cm: 4.8, ai: 18.5, warn: 15, crit: 22 },
   { id: "마읍천 중류", live: false, lat: 37.4398, lng: 129.1678, status: "정상", cm: 5.2, ai: 16.0, warn: 15, crit: 22 },
   { id: "가곡천 하류", live: false, lat: 37.457, lng: 129.179, status: "주의", cm: 15.8, ai: 58.2, warn: 15, crit: 22 },
@@ -137,9 +150,10 @@ const staticHistories = samcheokNodes.map((n, idx) =>
 );
 
 let liveLogsCache = [];
-let selectedTrendId = LIVE_NODE_ID;
+let allDevicesCache = [];
+let selectedTrendId = LIVE_DEVICE_META["esp32-drain-01"].label;
 const samcheokMaps = {};
-const liveMarkers = {};
+const liveMarkers = {}; // key: `${mapId}:${deviceId}`
 
 function initSamcheokMaps() {
   if (!window.L) return;
@@ -165,21 +179,30 @@ function initSamcheokMaps() {
           .addTo(map)
           .bindTooltip(n.id, { permanent: n.live, direction: "top", offset: [0, -8], className: "node-label" })
           .bindPopup(`<b>${n.id}</b><br>상태: ${n.status}<br>수위: ${n.cm.toFixed(1)} cm`);
-        if (n.live) liveMarkers[id] = marker;
+        if (n.live && n.deviceId) {
+          liveMarkers[`${id}:${n.deviceId}`] = marker;
+          marker.on("click", () => switchActiveDevice(n.deviceId));
+        }
       });
     }
     setTimeout(() => samcheokMaps[id].invalidateSize(), 100);
   });
 }
 
-function updateLiveMapMarkers(liveNode) {
-  const color = liveNode.status === "위험" ? "#ff5867" : liveNode.status === "주의" ? "#ffc34d" : "#45dfa7";
-  Object.values(liveMarkers).forEach((m) => {
-    m.setStyle({ fillColor: color });
-    m.setPopupContent(
-      `<b>${liveNode.id}</b><br>상태: ${liveNode.status}<br>수위: ${liveNode.cm.toFixed(2)} cm<br>AI 점수: ${liveNode.ai.toFixed(1)} / 100`
-    );
-  });
+function updateLiveMapMarkers() {
+  samcheokNodes
+    .filter((n) => n.live && n.deviceId)
+    .forEach((liveNode) => {
+      const color = liveNode.status === "위험" ? "#ff5867" : liveNode.status === "주의" ? "#ffc34d" : "#45dfa7";
+      ["samcheok-map", "samcheok-alarm-map"].forEach((mapId) => {
+        const m = liveMarkers[`${mapId}:${liveNode.deviceId}`];
+        if (!m) return;
+        m.setStyle({ fillColor: color });
+        m.setPopupContent(
+          `<b>${liveNode.id}</b><br>장치: ${liveNode.deviceId}<br>상태: ${liveNode.status}<br>수위: ${liveNode.cm.toFixed(2)} cm<br>AI 점수: ${liveNode.ai.toFixed(1)} / 100`
+        );
+      });
+    });
 }
 
 // ===== 4. SVG 차트 렌더링 (수위 + AI 이상 점수) =====
@@ -250,18 +273,21 @@ async function fetchDashboard() {
   if (isFetching) return;
   isFetching = true;
   try {
-    const [healthRes, ovRes, logsRes, alertsRes] = await Promise.all([
+    const [healthRes, devicesRes, ovRes, logsRes, alertsRes] = await Promise.all([
       fetch("/api/health", { cache: "no-store" }),
-      fetch(`/api/overview?device_id=${encodeURIComponent(deviceId)}`, { cache: "no-store" }),
-      fetch(`/api/logs?device_id=${encodeURIComponent(deviceId)}&limit=40`, { cache: "no-store" }),
-      fetch(`/api/alerts?device_id=${encodeURIComponent(deviceId)}&limit=25`, { cache: "no-store" }),
+      fetch("/api/devices", { cache: "no-store" }),
+      fetch(`/api/overview?device_id=${encodeURIComponent(activeDeviceId)}`, { cache: "no-store" }),
+      fetch(`/api/logs?device_id=${encodeURIComponent(activeDeviceId)}&limit=40`, { cache: "no-store" }),
+      fetch(`/api/alerts?device_id=${encodeURIComponent(activeDeviceId)}&limit=25`, { cache: "no-store" }),
     ]);
 
     const health = await healthRes.json();
+    const devicesData = await devicesRes.json();
     const overview = await ovRes.json();
     const logsData = await logsRes.json();
     const alertsData = await alertsRes.json();
 
+    allDevicesCache = devicesData.devices || [];
     liveLogsCache = logsData.logs || [];
     renderAll(health, overview, liveLogsCache, alertsData.alerts || []);
   } catch (err) {
@@ -332,33 +358,48 @@ function renderAll(health, overview, logs, alerts) {
   sysEl.className = `statusbox ${pillClass(statusLabel) === "ok" ? "" : pillClass(statusLabel)}`;
   document.getElementById("kpiRssi").textContent = `Wi-Fi RSSI: ${latest?.rssi ?? "-"} dBm`;
 
-  // LIVE 노드 갱신
-  const liveNode = samcheokNodes[0];
+  // 모든 LIVE 노드(#1, #2) 최신 요약 갱신
+  allDevicesCache.forEach((item) => {
+    const dev = item.device;
+    const lat = item.latest;
+    const node = samcheokNodes.find((n) => n.live && n.deviceId === dev.device_id);
+    if (!node) return;
+    node.cm = lat && lat.water_depth_cm !== null ? Number(lat.water_depth_cm) : 0;
+    node.ai = lat && lat.ai_anomaly_score !== null ? Number(lat.ai_anomaly_score) : 0;
+    const st = lat ? statusKor(lat.status_label) : "대기";
+    node.status = st === "센서오류" ? "위험" : st;
+    node.warn = dev.warning_depth_cm ?? 15;
+    node.crit = dev.critical_depth_cm ?? 22;
+  });
+
+  const liveNode = samcheokNodes.find((n) => n.deviceId === activeDeviceId) || samcheokNodes[0];
   liveNode.cm = depthVal ?? 0;
   liveNode.ai = aiVal ?? 0;
   liveNode.status = statusK === "센서오류" ? "위험" : statusK;
   liveNode.warn = device?.warning_depth_cm ?? 15;
   liveNode.crit = device?.critical_depth_cm ?? 22;
-  updateLiveMapMarkers(liveNode);
+  updateLiveMapMarkers();
 
   // 대표 실시간 차트 (OVERVIEW)
   const dotCls = liveNode.status === "위험" ? "node-status-danger" : liveNode.status === "주의" ? "node-status-warn" : "node-status-normal";
   document.getElementById("overviewFeaturedMetrics").innerHTML = `
     <strong>${depthVal !== null ? depthVal.toFixed(2) : "-"} <small>cm</small></strong>
     <span class="node-status-dot ${dotCls}"></span>
-    <span>${statusK}</span>
+    <span>${activeDeviceId} · ${statusK}</span>
     <span>AI 점수: <b style="color:${aiVal >= 65 ? "#ff6475" : "#5ce0b2"}">${aiVal !== null ? aiVal.toFixed(1) : "-"}</b></span>
     <span>센서 거리: ${latest?.distance_cm ?? "-"} cm</span>
   `;
   document.getElementById("overviewFeaturedChart").innerHTML = buildDualSvgChart(logs, liveNode.warn, liveNode.crit, 620, 228);
 
-  // 하단 1: 배수로별 현재 상태 표
+  // 하단 1: 배수로별 현재 상태 표 (LIVE 노드 클릭 시 해당 장치로 즉시 전환)
   document.getElementById("overviewNodesBody").innerHTML = samcheokNodes
     .slice(0, 6)
     .map((n) => {
+      const activeMark = n.deviceId === activeDeviceId ? "background:#173950;" : "";
       const badge = n.live ? '<span class="live-tag">LIVE</span>' : "";
       const sub = n.live ? `AI ${n.ai.toFixed(1)}` : "참고 지점";
-      return `<tr style="cursor:pointer" onclick="openTrendNode('${n.id}')">
+      const clickFn = n.live && n.deviceId ? `switchActiveDevice('${n.deviceId}')` : `openTrendNode('${n.id}')`;
+      return `<tr style="cursor:pointer;${activeMark}" onclick="${clickFn}">
         <td>${badge}${n.id}</td>
         <td><b>${n.cm.toFixed(1)}</b></td>
         <td>${sub}</td>
@@ -416,15 +457,25 @@ function renderAll(health, overview, logs, alerts) {
         .join("")
     : '<tr><td colspan="6">경보 이력이 없습니다.</td></tr>';
 
-  // 탭 4: 장치 현황 & 최근 로그
-  document.getElementById("deviceTableBody").innerHTML = `<tr>
-    <td><span class="live-tag">LIVE</span><b>${device?.device_id || deviceId}</b></td>
-    <td>${device?.location_name || "-"}</td>
-    <td><span class="pill ${isOnline ? "ok" : "bad"}">${isOnline ? "ONLINE" : "OFFLINE"}</span></td>
-    <td>${latest?.rssi ?? "-"} dBm</td>
-    <td>${stats?.avg_latency_ms ?? 0} ms</td>
-    <td>${device?.last_seen_at || "-"}</td>
-  </tr>`;
+  // 탭 4: 전체 등록 장치 현황 (#1, #2 모두 표시) & 최근 로그
+  const deviceRows = allDevicesCache.length
+    ? allDevicesCache
+    : [{ device: device || { device_id: activeDeviceId, location_name: "-", mqtt_status: "offline" }, latest }];
+  document.getElementById("deviceTableBody").innerHTML = deviceRows
+    .map((item) => {
+      const d = item.device;
+      const lat = item.latest;
+      const on = d.mqtt_status === "online";
+      return `<tr style="cursor:pointer" onclick="switchActiveDevice('${d.device_id}')">
+        <td><span class="live-tag">LIVE</span><b>${d.device_id}</b></td>
+        <td>${d.location_name || "-"}</td>
+        <td><span class="pill ${on ? "ok" : "bad"}">${on ? "ONLINE" : "OFFLINE"}</span></td>
+        <td>${lat?.rssi ?? "-"} dBm</td>
+        <td>${lat?.latency_ms ?? "-"} ms</td>
+        <td>${d.last_seen_at || "-"}</td>
+      </tr>`;
+    })
+    .join("");
 
   document.getElementById("logsTableBody").innerHTML = logs.length
     ? [...logs]
@@ -454,7 +505,7 @@ function openTrendNode(id) {
 function renderLevelTrends(logs) {
   const counts = ["정상", "주의", "위험"].map((s) => samcheokNodes.filter((n) => n.status === s).length);
   document.getElementById("levelSummary").innerHTML = `
-    <span class="level-summary-pill">전체 ${samcheokNodes.length}개 지점 (LIVE 1개소 연동)</span>
+    <span class="level-summary-pill">전체 ${samcheokNodes.length}개 지점 (LIVE 2개소 연동)</span>
     <span class="level-summary-pill">정상 ${counts[0]}</span>
     <span class="level-summary-pill">주의 ${counts[1]}</span>
     <span class="level-summary-pill">위험 ${counts[2]}</span>
@@ -462,10 +513,11 @@ function renderLevelTrends(logs) {
 
   document.getElementById("levelNodeGrid").innerHTML = samcheokNodes
     .map((n, idx) => {
-      const vals = n.live ? logs.map((r) => r.water_depth_cm || 0) : staticHistories[idx];
+      const vals = n.live && n.deviceId === activeDeviceId ? logs.map((r) => r.water_depth_cm || 0) : staticHistories[idx];
       const dot = n.status === "위험" ? "node-status-danger" : n.status === "주의" ? "node-status-warn" : "node-status-normal";
       const color = n.live ? "#48c8ee" : "#5ce0b2";
-      return `<button class="level-node-card ${n.id === selectedTrendId ? "selected" : ""}" onclick="selectTrendNode('${n.id}')">
+      const onClick = n.live && n.deviceId ? `switchActiveDevice('${n.deviceId}')` : `selectTrendNode('${n.id}')`;
+      return `<button class="level-node-card ${n.id === selectedTrendId ? "selected" : ""}" onclick="${onClick}">
         <i class="node-status-dot ${dot}"></i>
         <span class="level-node-name">${n.live ? "★ " : ""}${n.id}</span>
         <span class="level-node-reading">${n.cm.toFixed(1)} cm · ${n.status}</span>
@@ -482,7 +534,7 @@ function selectTrendNode(id) {
   const idx = samcheokNodes.findIndex((n) => n.id === id);
   const n = samcheokNodes[idx] || samcheokNodes[0];
   document.getElementById("detailChartTitle").textContent = `${n.id} 수위 상세 추이`;
-  document.getElementById("detailSubtitle").textContent = n.live ? "ESP32 실시간 스트림" : "삼척 시범 구역 참고";
+  document.getElementById("detailSubtitle").textContent = n.live ? `${n.deviceId} 실시간 스트림` : "삼척 시범 구역 참고";
   const dot = n.status === "위험" ? "node-status-danger" : n.status === "주의" ? "node-status-warn" : "node-status-normal";
   document.getElementById("detailNodeHeadline").innerHTML = `
     <span class="node-status-dot ${dot}"></span>
@@ -491,9 +543,9 @@ function selectTrendNode(id) {
     <span>AI 이상 점수: ${n.ai.toFixed(1)} / 100</span>
   `;
 
-  const chartLogs = n.live
+  const chartLogs = n.live && n.deviceId === activeDeviceId
     ? liveLogsCache
-    : staticHistories[idx].map((v, i) => ({ measured_at: `00:00:00`, water_depth_cm: v, ai_anomaly_score: n.ai }));
+    : staticHistories[idx].map((v) => ({ measured_at: "00:00:00", water_depth_cm: v, ai_anomaly_score: n.ai }));
   document.getElementById("levelDetailChart").innerHTML = buildDualSvgChart(chartLogs, n.warn, n.crit, 740, 295);
 }
 
@@ -507,7 +559,7 @@ async function triggerScenario(scenario) {
   await fetch("/api/simulate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ device_id: deviceId, scenario }),
+    body: JSON.stringify({ device_id: activeDeviceId, scenario }),
   });
   fetchDashboard();
 }

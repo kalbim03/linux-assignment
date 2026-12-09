@@ -204,7 +204,12 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
 
 <div class="toolbar">
   <div class="toolbar-group">
-    <span style="color:#7da2b6;font-size:10px;font-weight:700;">시연 검증:</span>
+    <span style="color:#58d8f7;font-size:10px;font-weight:700;">관제 장치:</span>
+    <select id="deviceSelect" class="tool-select" onchange="switchActiveDevice(this.value)">
+      <option value="esp32-drain-01">배수로 #1 (esp32-drain-01)</option>
+      <option value="esp32-drain-02">배수로 #2 (esp32-drain-02)</option>
+    </select>
+    <span style="color:#7da2b6;font-size:10px;font-weight:700;margin-left:6px;">시연:</span>
     <select id="streamMode" class="tool-select">
       <option value="auto_cycle">전체 시나리오 자동 순환</option>
       <option value="normal">정상 배수 유지</option>

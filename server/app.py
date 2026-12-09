@@ -49,6 +49,12 @@ def _parse_limit(raw_val: str, default: int, max_val: int) -> int:
     return max(1, min(val, max_val))
 
 
+@app.route("/api/devices")
+def api_devices():
+    devices = db.get_all_devices_summary()
+    return jsonify({"count": len(devices), "devices": devices})
+
+
 @app.route("/api/overview")
 def api_overview():
     device_id = request.args.get("device_id", Config.DEFAULT_DEVICE_ID)
