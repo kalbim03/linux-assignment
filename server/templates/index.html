@@ -1,144 +1,437 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>삼척시 배수로 수위·배수 이상 감지 DSS</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
-  <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SAMCHEOK // HYDRA Command Operations</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<style>
+*{box-sizing:border-box}
+:root{--blue:#48c8ee;--blue2:#168db8;--panel:#111f2d;--border:#263c4d;--dark:#081522;--green:#35d6a0;--yellow:#f3bd55;--red:#ff6475}
+*{scrollbar-color:#38566b #0b1825;scrollbar-width:thin}
+html,body{min-height:100%}
+body{margin:0;position:relative;min-height:100vh;background:#06111c;color:#d7e5ee;font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",Arial,sans-serif;font-size:12px}
+html,body,button,input,select,textarea{font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",Arial,sans-serif}
+#hydra-motion{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:1}
+.top,.toolbar,.shell,.test-mode-banner{position:relative;z-index:1}
+body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(115deg,rgba(3,13,23,.96) 0%,rgba(5,20,33,.78) 48%,rgba(3,13,23,.94) 100%),repeating-linear-gradient(0deg,transparent 0 47px,rgba(61,174,211,.035) 48px),repeating-linear-gradient(90deg,transparent 0 47px,rgba(61,174,211,.035) 48px)}
+@media(prefers-reduced-motion:reduce){ #hydra-motion{opacity:.42} }
+
+/* Header */
+.top{height:66px;background:linear-gradient(100deg,#081725 0%,#10283b 58%,#0b1b2a 100%);border-bottom:1px solid #1d526b;padding:0 24px;display:flex;align-items:center;gap:15px}
+.top:after{content:"";position:absolute;bottom:-1px;left:0;width:34%;height:2px;background:linear-gradient(90deg,#38d5f3,transparent)}
+.logo.samcheok-mark{width:42px;height:42px;display:grid;place-items:center;padding:4px;border-radius:12px;background:linear-gradient(145deg,#123247,#0b2030);border:1px solid #3e8cac;box-shadow:0 0 18px #27bde533,inset 0 1px #ffffff22;flex-shrink:0}
+.logo.samcheok-mark svg{display:block;width:100%;height:100%;overflow:visible}
+.brand{font-weight:bold;font-size:14px;letter-spacing:.25px;color:#f0f7fb}
+.brand small{display:block;font-size:9px;font-weight:normal;letter-spacing:.7px;color:#7f9bad;margin-top:4px}
+.topright{margin-left:auto;display:flex;align-items:center;gap:16px;color:#b9cfdb;font-size:11px;flex-wrap:wrap}
+.lamp{display:inline-block;width:8px;height:8px;border-radius:50%;background:#35d6a0;margin-right:5px;box-shadow:0 0 0 3px #35d6a022,0 0 12px #35d6a077}
+.lamp.off{background:#ff6475;box-shadow:0 0 0 3px #ff647522,0 0 12px #ff647577}
+.lamp.warn{background:#f3bd55;box-shadow:0 0 0 3px #f3bd5522,0 0 12px #f3bd5577}
+
+/* Toolbar */
+.toolbar{min-height:44px;background:rgba(7,18,29,.97);border-bottom:1px solid #254456;backdrop-filter:blur(22px);display:flex;align-items:center;justify-content:space-between;padding:6px 22px;gap:8px;flex-wrap:wrap}
+.toolbar-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tool{border:1px solid #31556b;border-radius:16px;background:linear-gradient(160deg,#1b3548,#102536);color:#b8d1df;padding:7px 13px;font-size:11px;font-weight:600;cursor:pointer;box-shadow:inset 0 1px #ffffff16,0 4px 12px #0005;transition:.15s;text-decoration:none;display:inline-flex;align-items:center;gap:5px}
+.tool:hover{background:linear-gradient(160deg,#244b63,#17354a);border-color:#4c93b3;color:#e4f9ff;transform:translateY(-1px)}
+.tool.active{background:linear-gradient(145deg,#1d8fb5,#146b91);border-color:#55c8e9;color:#fff;box-shadow:inset 0 1px #ffffff35,0 0 18px #27b8e044}
+.tool.live-on{background:linear-gradient(145deg,#c93756,#8f1d38);border-color:#ff7e96;color:#fff}
+.tool-select{border:1px solid #31556b;border-radius:14px;background:#0f2435;color:#cfe7f4;padding:6px 10px;font-size:11px}
+
+/* Test Mode Banner */
+.test-mode-banner{background:rgba(245,158,11,.2);border-bottom:1px solid rgba(245,158,11,.65);color:#fde68a;text-align:center;padding:7px 12px;font-size:12px;font-weight:700}
+.test-mode-banner code{background:rgba(6,17,28,.75);padding:2px 6px;border-radius:4px;color:#fff}
+
+/* Shell & Right Dock */
+.shell{display:flex;flex-direction:row;min-height:calc(100vh - 110px);background:linear-gradient(90deg,rgba(7,19,31,.82),rgba(8,25,40,.67) 55%,rgba(7,19,31,.84))}
+.main{order:1;flex:1;min-width:0;padding:17px 20px 20px;position:relative}
+.left{order:2;width:112px;flex:0 0 112px;padding:16px 10px;background:rgba(5,15,25,.97);border-left:1px solid #315165;backdrop-filter:blur(26px);box-shadow:-12px 0 32px #0005}
+.lefthead{background:transparent;color:#7196aa;text-align:center;padding:7px 2px 13px;font-size:9px;font-weight:bold;letter-spacing:1.2px}
+.left .navitem{width:100%;min-height:82px;margin:5px 0;padding:9px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:23px;background:transparent;color:#91adbc;text-align:center;font-size:9px;line-height:1.25;cursor:pointer;transition:transform .18s,background .18s,border-color .18s,box-shadow .18s}
+.left .navitem:hover{transform:scale(1.045);background:rgba(28,58,76,.82);border-color:#31596d;color:#d9f4fc}
+.left .navitem.selected{background:linear-gradient(145deg,rgba(31,111,143,.95),rgba(15,57,78,.97));border:1px solid #4ab9dc;color:#e9fbff;box-shadow:0 5px 18px #0bb9e333,inset 0 1px #ffffff22;font-weight:700}
+.left .navico{width:48px;height:48px;display:grid;place-items:center;border-radius:17px;background:linear-gradient(145deg,#1e4259,#10283b);border:1px solid #39647a;color:#75cce5;font-size:21px;box-shadow:0 4px 10px #0005,inset 0 1px #ffffff12}
+.left .navitem.selected .navico{background:linear-gradient(145deg,#32b8d9,#1679a2);border-color:#91eaff;color:#fff;box-shadow:0 0 20px #38c8ed55}
+.left .navitem span:not(.navico){opacity:0;max-height:0;overflow:hidden;transition:opacity .16s ease,max-height .16s ease}
+.left .navitem:hover span:not(.navico),.left .navitem.selected span:not(.navico){opacity:1;max-height:2.6em}
+.leftnote{margin:14px 0 0;padding:9px 7px;background:rgba(9,25,38,.98);border:1px solid #2b4b60;border-radius:17px;color:#92adbb;font-size:9px;line-height:1.65;overflow-wrap:anywhere}
+.leftnote b{color:#b8d6e4}
+
+/* Page & Cards */
+.page{display:none;color:#d7e5ee}.page.active{display:block}
+.screenhead{height:43px;border-bottom:1px solid #244052;display:flex;align-items:center;padding:0 2px;margin-bottom:14px}
+.screenhead strong{font-size:15px;color:#e5f2f8}
+.screenhead span{margin-left:auto;color:#6f91a4;font-size:10px}
+
+.summary{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:13px}
+.stat{background:linear-gradient(145deg,#132638,#102130);border:1px solid #294457;border-radius:7px;min-height:82px;padding:12px 14px;box-shadow:0 7px 18px #0003,inset 0 1px #ffffff08;position:relative;overflow:hidden;backdrop-filter:blur(7px)}
+.stat:after{content:"";position:absolute;right:0;top:0;width:48px;height:2px;background:#3bc9e8;opacity:.8}
+.stat label{display:block;color:#7795a7;font-size:10px;margin-bottom:6px}
+.stat strong{color:#e6f7fc;font-size:23px;font-weight:700}
+.stat em{font-style:normal;color:#83a5b7;font-size:11px;margin-left:3px}
+.stat .sub{display:block;margin-top:4px;font-size:10px;color:#86a6b8}
+.statusbox{display:inline-block;background:#103a36;border:1px solid #1d806b;color:#55e0b2;border-radius:4px;padding:5px 10px;font-size:11px;font-weight:700}
+.statusbox.warn{background:#45351c;border-color:#8e6a2d;color:#f3c66c}
+.statusbox.bad{background:#48232c;border-color:#91404c;color:#ff8793}
+
+.upper{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:13px;margin-bottom:13px;align-items:stretch}
+.box{background:#102131;border:1px solid #294457;border-radius:7px;overflow:hidden;box-shadow:0 8px 22px #0003;min-width:0;backdrop-filter:blur(7px)}
+.boxtitle{height:38px;background:linear-gradient(90deg,#172f42,#122637);color:#d9eaf2;border-bottom:1px solid #29475b;display:flex;align-items:center;padding:0 13px;font-weight:bold;font-size:11px;gap:8px}
+.boxtitle small{margin-left:auto;color:#6793aa;font-weight:normal;font-size:10px}
+.inner{padding:11px}
+
+/* Weather */
+.weather-panel{min-height:270px}
+.weather-loading,.weather-error{display:grid;place-items:center;min-height:240px;color:#89a5b5;font-size:12px;text-align:center}
+.weather-current{display:grid;grid-template-columns:1fr 1.25fr;gap:12px;padding:7px 5px 14px;border-bottom:1px solid #244052}
+.weather-place{color:#8aa7b8;font-size:10px}
+.weather-symbol{font-size:34px;line-height:1.1;margin:5px 0}
+.weather-condition{font-size:12px;font-weight:700;color:#cde4f0}
+.weather-temp{font-size:38px;line-height:1.1;font-weight:700;color:#e6f7fc}
+.weather-current-meta{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.weather-metric{padding:7px;border:1px solid #254356;border-radius:7px;background:#0d1e2d}
+.weather-metric small{display:block;font-size:9px;color:#7f9bad;margin-bottom:3px}
+.weather-metric strong{font-size:12px;color:#dceef7}
+.rain-forecast-title{display:flex;justify-content:space-between;margin:12px 1px 8px;color:#8aa8b9;font-size:10px;font-weight:700}
+.rain-forecast{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.rain-hour{padding:7px 4px 6px;text-align:center;border:1px solid #254356;border-radius:7px;background:#0d1e2d}
+.rain-hour time{display:block;color:#829fae;font-size:9px}
+.rain-hour .rain-percent{display:block;margin:6px 0 3px;color:#57d1f0;font-size:11px;font-weight:700}
+.rain-bar-track{height:30px;display:flex;align-items:end;justify-content:center}
+.rain-bar{width:11px;min-height:3px;border-radius:5px 5px 2px 2px;background:linear-gradient(#57c7e8,#2486b4)}
+.rain-hour .rain-amount{display:block;margin-top:4px;color:#7f9bad;font-size:9px}
+.weather-credit{margin-top:8px;text-align:right;color:#688698;font-size:9px}
+.weather-credit a{color:#7eb6ce;text-decoration:underline}
+
+/* Featured Live Chart */
+.featured-level-metrics{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:1px 0 8px;color:#9bb6c6;font-size:11px}
+.featured-level-metrics strong{font-size:24px;color:#58d8f7}
+.featured-level-metrics strong small{font-size:12px;color:#9bb6c6}
+.overview-featured-chart{height:230px}
+.overview-featured-chart svg{width:100%;height:100%;display:block;border:1px solid #2c4c60;border-radius:6px;background:#0b1926}
+.detail-legend{display:flex;gap:14px;flex-wrap:wrap;padding-top:8px;color:#8aa7b8;font-size:10px}
+.detail-legend i{display:inline-block;width:15px;margin:0 5px 2px 0;vertical-align:middle;border-top:2px solid #48c8ee}
+.detail-legend .legend-ai{border-color:#ff6475}
+.detail-legend .legend-warn{border-color:#f3bd55;border-top-style:dashed}
+.detail-legend .legend-danger{border-color:#ff6475;border-top-style:dashed}
+
+/* Lower 3 Panels */
+.lower{display:grid;grid-template-columns:1.2fr 1.1fr .85fr;gap:13px}
+.table{width:100%;border-collapse:collapse;background:#0d1c29;color:#c5d8e2;font-size:11px}
+.table th{background:#1b3548;color:#8eafc0;border:1px solid #294457;padding:8px 7px;text-align:left;font-size:10px}
+.table td{background:#102333;color:#c4d7e1;border:1px solid #203b4e;padding:8px 7px}
+.table tr:nth-child(even) td{background:#122a3b}
+.pill{display:inline-block;border-radius:3px;border:1px solid transparent;padding:3px 7px;font-size:10px;font-weight:700}
+.ok{background:#103b35;color:#5ce0b2;border-color:#1e725f}
+.warn{background:#45351c;color:#f3c66c;border-color:#8e6a2d}
+.bad{background:#48232c;color:#ff8793;border-color:#91404c}
+.live-tag{display:inline-block;padding:1px 6px;border-radius:99px;background:#103b35;border:1px solid #35d6a0;color:#5ce0b2;font-size:9px;font-weight:700;margin-right:4px}
+
+.alarm{display:flex;gap:8px;align-items:center;padding:9px 11px;border-bottom:1px solid #203b4e;background:#102333}
+.alarm:nth-child(odd){background:#132a3a}
+.alarm .sev{width:4px;align-self:stretch;border-radius:4px;background:#ff6475;box-shadow:0 0 8px #ff647566;flex-shrink:0}
+.alarm .sev.y{background:#f3bd55;box-shadow:0 0 8px #f3bd5544}
+.alarm b{display:block;color:#e2edf3;font-size:11px;margin-bottom:2px}
+.alarm small{color:#89a5b5;font-size:10px}
+.alarm .alarm-right{margin-left:auto;display:flex;align-items:center;gap:8px;flex-shrink:0}
+.alarm time{color:#7895a6;font-size:10px;white-space:nowrap}
+.ack-btn{background:#19425a;border:1px solid #3c89ad;color:#d6f5ff;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer}
+.ack-btn:hover{background:#236182}
+
+.healthrow{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;border-bottom:1px solid #203b4e;background:#102333;color:#b9ced9;font-size:11px}
+.healthrow:nth-child(even){background:#132a3a}
+
+/* Level Trends Page */
+#level.level-scenic-background{position:relative;isolation:isolate;min-height:calc(100vh - 150px);padding:12px;border:1px solid #315368;border-radius:9px;background:linear-gradient(115deg,rgba(8,25,39,.72),rgba(8,25,39,.82)),url('https://images.unsplash.com/photo-1774241794619-4dd2d32bbd66?auto=format&fit=crop&fm=jpg&q=85&w=2400') center 53%/cover fixed}
+.level-summary{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 11px}
+.level-summary-pill{padding:6px 12px;border:1px solid #38657f;border-radius:99px;background:rgba(12,30,45,.9);color:#cde8f5;font-size:11px;font-weight:700}
+.level-dashboard{display:grid;grid-template-columns:minmax(280px,.85fr) minmax(440px,1.55fr);gap:11px}
+.level-node-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.level-node-card{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 8px;padding:8px;border:1px solid #28475c;border-radius:7px;background:#0e2130;text-align:left;cursor:pointer;transition:.16s;color:#d7e8f2}
+.level-node-card:hover{transform:translateY(-2px);border-color:#55b6d6}
+.level-node-card.selected{border-color:#48c8ee;background:#133349;box-shadow:0 0 0 2px #48c8ee33}
+.node-status-dot{width:8px;height:8px;border-radius:50%;grid-row:span 2;display:inline-block}
+.node-status-normal{background:#35d6a0}.node-status-warn{background:#f3bd55}.node-status-danger{background:#ff6475}
+.level-node-name{font-size:11px;font-weight:700;color:#e4f4fc}
+.level-node-reading{font-size:10px;color:#8ba7b8}
+.sparkline{display:block;width:100%;height:24px;grid-column:1/-1;margin-top:2px}
+.detail-node-headline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px;color:#a5bfce;font-size:11px}
+.detail-node-headline strong{font-size:22px;color:#58d8f7}
+.level-detail-chart{height:300px}
+.level-detail-chart svg{width:100%;height:100%;display:block;border:1px solid #2c4c60;border-radius:6px;background:#0b1926}
+
+/* Maps */
+.samcheok-map-box{margin-bottom:12px}
+#samcheok-map,#samcheok-alarm-map{width:100%;height:370px;border:1px solid #31566d;border-radius:5px;background:#152a39;z-index:1}
+#samcheok-map .leaflet-popup-content-wrapper,#samcheok-map .leaflet-popup-tip,#samcheok-alarm-map .leaflet-popup-content-wrapper,#samcheok-alarm-map .leaflet-popup-tip{background:#102333;color:#dcecf4}
+.map-caption{padding-top:7px;color:#86a2b2;font-size:10px}
+.node-label{background:rgba(6,18,29,.92);border:1px solid #4c849c;border-radius:5px;color:#e8f8ff;font:700 10px "Malgun Gothic",sans-serif;padding:2px 6px}
+
+.footer{margin-top:12px;background:#091724;border:1px solid #20394b;color:#648497;border-radius:4px;padding:7px 10px;display:flex;justify-content:space-between;font-size:10px}
+
+@media(max-width:1100px){.summary{grid-template-columns:repeat(3,1fr)}.upper,.lower,.level-dashboard{grid-template-columns:1fr}}
+@media(max-width:700px){.left{width:74px;flex-basis:74px;padding:10px 4px}.left .navitem{min-height:66px}.left .navico{width:38px;height:38px;font-size:18px}.leftnote{display:none}.summary{grid-template-columns:repeat(2,1fr)}.main{padding:10px}}
+</style>
 </head>
 <body data-device-id="{{ default_device_id }}">
-  <header class="topbar">
-    <div>
-      <h1>삼척시 도로변 개방형 배수로 수위·배수 이상 감지 DSS</h1>
-      <p class="subtitle">Samcheok Drainage Monitoring &amp; Anomaly Detection Decision Support System</p>
-    </div>
-    <div class="connection-badges">
-      <span id="mqttBadge" class="badge badge-muted">MQTT: 확인 중</span>
-      <span id="sensorBadge" class="badge badge-muted">센서: 확인 중</span>
-      <span id="lastSeen" class="meta-text">최근 수신: -</span>
-    </div>
-  </header>
+<canvas id="hydra-motion" aria-hidden="true"></canvas>
 
-  <div id="testModeBanner" class="test-mode-banner" style="display:none;">
-    ⚠ 모의 테스트 모드(TEST MODE)가 활성화되어 있습니다 — 실제 ESP32 센서 수신이 무시되며, 30분 후 자동 해제됩니다. (즉시 해제: <code>dss-sim testmode off</code>)
+<header class="top">
+  <div class="logo samcheok-mark" role="img" aria-label="삼척시 심벌마크" title="삼척시 심벌마크">
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id="sunrise" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd64d"/><stop offset="1" stop-color="#f26b35"/></linearGradient>
+        <linearGradient id="waves" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#45d6ee"/><stop offset="1" stop-color="#1675c5"/></linearGradient>
+      </defs>
+      <path d="M17 30a15 15 0 0 1 30 0" fill="url(#sunrise)"/>
+      <path d="M8 35c10-7 18-7 27 0s15 7 21 1" fill="none" stroke="url(#waves)" stroke-width="6" stroke-linecap="round"/>
+      <path d="M9 44c9-6 17-6 26 0s15 6 21 1" fill="none" stroke="url(#waves)" stroke-width="5.5" stroke-linecap="round"/>
+      <path d="M14 52c7-4 13-4 20 0s12 4 17 1" fill="none" stroke="url(#waves)" stroke-width="5" stroke-linecap="round"/>
+    </svg>
   </div>
+  <div class="brand">
+    HYDRA / OPERATIONS
+    <small>SAMCHEOK DRAINAGE MONITORING &amp; AI ANOMALY DSS</small>
+  </div>
+  <div class="topright">
+    <span><i id="lampServer" class="lamp"></i><span id="txtServer">SERVER RUNNING</span></span>
+    <span><i id="lampMqtt" class="lamp warn"></i><span id="txtMqtt">MQTT 확인 중</span></span>
+    <span><i id="lampSensor" class="lamp warn"></i><span id="txtSensor">센서 대기</span></span>
+    <span id="topClock">-</span>
+    <b>OPERATOR</b>
+  </div>
+</header>
 
-  <main class="container">
-    <!-- 핵심 KPI 카드 -->
-    <section class="kpi-grid">
-      <div class="card kpi-card">
-        <span class="kpi-label">현재 수위</span>
-        <div class="kpi-value"><span id="currentDepth">-</span> <small>cm</small></div>
-        <span class="kpi-sub" id="depthRate">변화 속도: - cm/min</span>
+<div class="toolbar">
+  <div class="toolbar-group">
+    <span style="color:#7da2b6;font-size:10px;font-weight:700;">시연 검증:</span>
+    <select id="streamMode" class="tool-select">
+      <option value="auto_cycle">전체 시나리오 자동 순환</option>
+      <option value="normal">정상 배수 유지</option>
+      <option value="rapid_rise">급격한 수위 상승</option>
+      <option value="drainage_delay">배수 지연 (정체)</option>
+      <option value="irregular">불규칙한 수위 변화</option>
+    </select>
+    <button id="toggleStreamBtn" class="tool" onclick="toggleAutoStream()">▶ 실시간 시연</button>
+    <button class="tool" onclick="triggerScenario('normal')">정상</button>
+    <button class="tool" onclick="triggerScenario('rapid_rise')">급상승</button>
+    <button class="tool" onclick="triggerScenario('drainage_delay')">배수지연</button>
+    <button class="tool" onclick="triggerScenario('irregular')">불규칙</button>
+    <button class="tool" onclick="triggerScenario('sensor_error')">센서오류</button>
+  </div>
+  <div class="toolbar-group">
+    <a class="tool" href="/classic">CLASSIC UI</a>
+    <button class="tool" onclick="window.print()">PRINT SCREEN</button>
+  </div>
+</div>
+
+<div id="testModeBanner" class="test-mode-banner" style="display:none;">
+  ⚠ 모의 테스트 모드(TEST MODE)가 활성화되어 있습니다 — 실제 ESP32 센서 수신이 무시되며, 30분 후 자동 해제됩니다. (해제: <code>dss-sim testmode off</code>)
+</div>
+
+<div class="shell">
+  <aside class="left">
+    <div class="lefthead">▣&nbsp; NAVIGATION</div>
+    <div class="navitem selected" onclick="showPage('overview')"><span class="navico">▦</span><span>종합 감시</span></div>
+    <div class="navitem" onclick="showPage('level')"><span class="navico">⌁</span><span>수위 트렌드</span></div>
+    <div class="navitem" onclick="showPage('alarm')"><span class="navico">⚑</span><span>경보 이력</span></div>
+    <div class="navitem" onclick="showPage('device')"><span class="navico">▤</span><span>장치 현황</span></div>
+    <div class="leftnote">
+      <b>실측 기준 (모형 #1)</b><br>
+      장치: {{ default_device_id }}<br>
+      높이: <span id="noteHeight">30</span> cm<br>
+      주의: <span id="noteWarn">15</span> cm<br>
+      위험: <span id="noteCrit">22</span> cm<br>
+      AI 기준: 65점 이상
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- 1. 종합 감시 화면 -->
+    <section id="overview" class="page active">
+      <div class="screenhead">
+        <strong>OVERVIEW · 삼척시 배수로 실시간 관제</strong>
+        <span id="lastUpdated">최종 수신 : -</span>
       </div>
-      <div class="card kpi-card">
-        <span class="kpi-label">시스템 상태</span>
-        <div class="kpi-value"><span id="statusBadge" class="status-pill normal">대기 중</span></div>
-        <span class="kpi-sub" id="latencyText">평균 지연: - ms</span>
+
+      <div class="summary">
+        <div class="stat">
+          <label>현재 실측 수위 (LIVE)</label>
+          <strong id="kpiDepth">-</strong><em>cm</em>
+          <span class="sub" id="kpiRate">변화 속도: - cm/min</span>
+        </div>
+        <div class="stat">
+          <label>AI 이상 점수 (Isolation Forest)</label>
+          <strong id="kpiAiScore">-</strong><em>/ 100</em>
+          <span class="sub" id="kpiAiComp">AI 탐지 0건 / 임계값 0건</span>
+        </div>
+        <div class="stat">
+          <label>배수로 점검 필요성 (DSS)</label>
+          <div id="kpiDssBadge" class="statusbox">정상 운영</div>
+          <span class="sub" id="kpiDssSub">특이 배수 이상 징후 없음</span>
+        </div>
+        <div class="stat">
+          <label>통신 지연 / 누적 로그</label>
+          <strong id="kpiLatency">-</strong><em>ms</em>
+          <span class="sub" id="kpiTotalLogs">누적 0건 · 오류 0건</span>
+        </div>
+        <div class="stat">
+          <label>시스템 운전 상태</label>
+          <div id="kpiSysStatus" class="statusbox">● 정상 운전 중</div>
+          <span class="sub" id="kpiRssi">Wi-Fi RSSI: - dBm</span>
+        </div>
       </div>
-      <div class="card kpi-card">
-        <span class="kpi-label">AI 이상 점수 (Isolation Forest)</span>
-        <div class="kpi-value"><span id="aiScore">-</span> <small>/ 100</small></div>
-        <span class="kpi-sub" id="aiComparison">AI 탐지: 0건 / 임계값 탐지: 0건</span>
+
+      <div class="upper">
+        <div class="box">
+          <div class="boxtitle">삼척 날씨 · 강수 전망 <small>Open-Meteo 실시간</small></div>
+          <div class="inner">
+            <div id="weatherPanel" class="weather-panel"><div class="weather-loading">삼척 날씨 정보를 불러오는 중…</div></div>
+            <div class="weather-credit"><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · 삼척시 (37.45°N, 129.17°E)</div>
+          </div>
+        </div>
+        <div class="box">
+          <div class="boxtitle">
+            <span>실시간 수위 &amp; AI 이상 점수 추이</span>
+            <small id="featuredTitleMeta">{{ default_device_id }} · 0.5초 실시간 갱신</small>
+          </div>
+          <div class="inner">
+            <div id="overviewFeaturedMetrics" class="featured-level-metrics">데이터 수신 대기 중...</div>
+            <div id="overviewFeaturedChart" class="overview-featured-chart"></div>
+            <div class="detail-legend">
+              <span><i></i>실제 수심 (cm)</span>
+              <span><i class="legend-ai"></i>AI 이상 점수 (0~100)</span>
+              <span><i class="legend-warn"></i>주의 15cm</span>
+              <span><i class="legend-danger"></i>위험 22cm</span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="card kpi-card" id="dssCard">
-        <span class="kpi-label">배수로 점검 필요성 (DSS)</span>
-        <div class="kpi-value" id="inspectionText">정상 운영</div>
-        <span class="kpi-sub" id="inspectionSub">특이 배수 이상 징후 없음</span>
+
+      <div class="lower">
+        <div class="box">
+          <div class="boxtitle">배수로별 현재 상태 <small>LIVE 실측 + 삼척 시범 구역</small></div>
+          <div class="inner" style="padding:0">
+            <table class="table">
+              <thead><tr><th>지점</th><th>수위(cm)</th><th>변화/AI</th><th>상태</th></tr></thead>
+              <tbody id="overviewNodesBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="box">
+          <div class="boxtitle">최근 경보 발생 내역 <small id="alertCountBadge">실시간 DB</small></div>
+          <div class="inner" id="overviewAlarmsBody" style="padding:0;max-height:260px;overflow-y:auto">
+            <div class="alarm"><small>발생한 경고가 없습니다.</small></div>
+          </div>
+        </div>
+
+        <div class="box">
+          <div class="boxtitle">시스템 통신 상태 <small>Raspberry Pi 4 · Ubuntu</small></div>
+          <div class="inner" style="padding:0">
+            <div class="healthrow"><span>ESP32 센서 노드 (HC-SR04P)</span><b id="healthEsp" class="pill warn">확인 중</b></div>
+            <div class="healthrow"><span>MQTT Broker (Mosquitto)</span><b id="healthMqtt" class="pill ok">CONNECTED</b></div>
+            <div class="healthrow"><span>Database (<span id="healthDbName">MariaDB</span>)</span><b class="pill ok">RUNNING</b></div>
+            <div class="healthrow"><span>AI 모듈 (Isolation Forest)</span><b class="pill ok">ACTIVE</b></div>
+            <div class="healthrow"><span>Flask / Gunicorn Web</span><b class="pill ok">RUNNING</b></div>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- 테스트 시나리오 주입 패널 (로컬 검증 / 시연용) -->
-    <section class="card sim-panel">
-      <div class="panel-header">
-        <h2>실시간 시나리오 검증 (테스트/시연용)</h2>
-        <div class="live-controls">
-          <span id="streamStatus" class="meta-text">대기 중 (1초 주기 실시간 갱신)</span>
-          <select id="streamMode" class="select-input">
-            <option value="auto_cycle">전체 시나리오 자동 순환</option>
-            <option value="normal">정상 배수 유지</option>
-            <option value="rapid_rise">급격한 수위 상승</option>
-            <option value="drainage_delay">배수 지연 (정체)</option>
-            <option value="irregular">불규칙한 수위 변화</option>
-          </select>
-          <select id="streamInterval" class="select-input">
-            <option value="1000" selected>1초 간격 (빠른 시연)</option>
-            <option value="2000">2초 간격</option>
-            <option value="5000">5초 간격 (실제 주기)</option>
-          </select>
-          <button id="toggleStreamBtn" class="btn btn-live" onclick="toggleAutoStream()">▶ 실시간 자동 시연 시작</button>
+    <!-- 2. 수위 트렌드 -->
+    <section id="level" class="page level-scenic-background">
+      <div class="screenhead">
+        <strong>수위 &amp; AI 트렌드 상세</strong>
+        <span>실측 노드(LIVE) 및 삼척 시범 지점 비교</span>
+      </div>
+      <div class="level-summary" id="levelSummary"></div>
+      <div class="level-dashboard">
+        <div class="box">
+          <div class="boxtitle">지점별 추이 <small>클릭하여 상세 보기</small></div>
+          <div class="inner"><div id="levelNodeGrid" class="level-node-grid"></div></div>
         </div>
-      </div>
-      <div class="sim-buttons">
-        <button class="btn btn-normal" onclick="triggerScenario('normal')">정상 배수 (1회)</button>
-        <button class="btn btn-warn" onclick="triggerScenario('rapid_rise')">급격한 수위 상승 (1회)</button>
-        <button class="btn btn-warn" onclick="triggerScenario('drainage_delay')">배수 지연 (1회)</button>
-        <button class="btn btn-warn" onclick="triggerScenario('irregular')">불규칙한 수위 변화 (1회)</button>
-        <button class="btn btn-danger" onclick="triggerScenario('sensor_error')">센서 오류 재현 (1회)</button>
-      </div>
-    </section>
-
-    <!-- 실시간 차트 영역 -->
-    <section class="charts-grid">
-      <div class="card chart-card">
-        <h2>실시간 수위 변화 그래프 (cm)</h2>
-        <div class="chart-wrap">
-          <canvas id="waterChart"></canvas>
-        </div>
-      </div>
-      <div class="card chart-card">
-        <h2>AI 이상 점수 추이 (Isolation Forest)</h2>
-        <div class="chart-wrap">
-          <canvas id="aiChart"></canvas>
+        <div class="box">
+          <div class="boxtitle"><span id="detailChartTitle">지점 상세 추이</span><small id="detailSubtitle">실시간</small></div>
+          <div class="inner">
+            <div id="detailNodeHeadline" class="detail-node-headline"></div>
+            <div id="levelDetailChart" class="level-detail-chart"></div>
+            <div class="detail-legend">
+              <span><i></i>수위 (cm)</span>
+              <span><i class="legend-ai"></i>AI 이상 점수</span>
+              <span><i class="legend-warn"></i>주의 기준</span>
+              <span><i class="legend-danger"></i>위험 기준</span>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- 경고 이력 및 과거 측정 데이터 -->
-    <section class="tables-grid">
-      <div class="card">
-        <h2>경고 발생 이력</h2>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>시각</th>
-                <th>유형</th>
-                <th>등급</th>
-                <th>내용</th>
-                <th>처리</th>
-              </tr>
-            </thead>
-            <tbody id="alertsBody">
-              <tr><td colspan="5" class="empty">경고 이력이 없습니다.</td></tr>
-            </tbody>
+    <!-- 3. 경보 발생 이력 -->
+    <section id="alarm" class="page">
+      <div class="screenhead">
+        <strong>⚑ 경보 발생 이력 / ALARM LOG</strong>
+        <span>MariaDB 실시간 경고 · 확인 처리 지원</span>
+      </div>
+      <div class="box samcheok-map-box">
+        <div class="boxtitle">삼척시 위성 지도 / 경보 노드 <small>ALARM NODE LOCATIONS</small></div>
+        <div class="inner">
+          <div id="samcheok-alarm-map" role="application" aria-label="삼척시 경보 노드 위성 지도"></div>
+          <div class="map-caption">LIVE 실측 노드(삼척 배수로 모형 #1) 및 삼척시 시범 구역 12개소</div>
+        </div>
+      </div>
+      <div class="box">
+        <div class="boxtitle">경보 전체 목록 <small>최근 25건</small></div>
+        <div class="inner" style="overflow-x:auto">
+          <table class="table">
+            <thead><tr><th>발생 시각</th><th>유형</th><th>등급</th><th>내용 (DSS 권고)</th><th>수위 / AI점수</th><th>처리</th></tr></thead>
+            <tbody id="alarmTableBody"></tbody>
           </table>
         </div>
       </div>
+    </section>
 
-      <div class="card">
-        <h2>최근 측정 데이터 로그</h2>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>측정 시각</th>
-                <th>수위(cm)</th>
-                <th>속도(cm/m)</th>
-                <th>AI 점수</th>
-                <th>상태</th>
-              </tr>
-            </thead>
-            <tbody id="logsBody">
-              <tr><td colspan="5" class="empty">수집된 데이터가 없습니다.</td></tr>
-            </tbody>
+    <!-- 4. 장치 통신 현황 -->
+    <section id="device" class="page">
+      <div class="screenhead">
+        <strong>▤ 장치 통신 현황 &amp; 최근 측정 로그</strong>
+        <span>NETWORK &amp; SENSOR TELEMETRY</span>
+      </div>
+      <div class="box samcheok-map-box">
+        <div class="boxtitle">삼척시 위성 지도 <small>SAMCHEOK SATELLITE VIEW</small></div>
+        <div class="inner">
+          <div id="samcheok-map" role="application" aria-label="삼척시 위성 지도"></div>
+          <div class="map-caption">실시간 ESP32-HC-SR04P 센서 노드 연동 상태</div>
+        </div>
+      </div>
+      <div class="box" style="margin-bottom:12px">
+        <div class="boxtitle">실시간 장치 연결 현황</div>
+        <div class="inner" style="overflow-x:auto">
+          <table class="table">
+            <thead><tr><th>장치 ID</th><th>설치 위치</th><th>MQTT 상태</th><th>Wi-Fi RSSI</th><th>평균 지연</th><th>최근 수신</th></tr></thead>
+            <tbody id="deviceTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="box">
+        <div class="boxtitle">최근 측정 데이터 로그 <small>최근 20건</small></div>
+        <div class="inner" style="overflow-x:auto">
+          <table class="table">
+            <thead><tr><th>측정 시각</th><th>시퀀스</th><th>거리(cm)</th><th>수심(cm)</th><th>속도(cm/m)</th><th>AI 점수</th><th>상태</th></tr></thead>
+            <tbody id="logsTableBody"></tbody>
           </table>
         </div>
       </div>
     </section>
+
+    <div class="footer">
+      <span>HYDRA COMMAND SUITE · SAMCHEOK DRAINAGE DSS (P3L Ubuntu IoT·AI)</span>
+      <span id="footerBackend">DB: 확인 중 · USER: OPERATOR</span>
+    </div>
   </main>
+</div>
 
-  <script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="{{ url_for('static', filename='hydra_live.js') }}"></script>
 </body>
 </html>

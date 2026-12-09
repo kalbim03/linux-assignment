@@ -24,6 +24,11 @@ def index():
     return render_template("index.html", default_device_id=Config.DEFAULT_DEVICE_ID)
 
 
+@app.route("/classic")
+def classic():
+    return render_template("classic.html", default_device_id=Config.DEFAULT_DEVICE_ID)
+
+
 @app.route("/api/health")
 def health():
     return jsonify(
