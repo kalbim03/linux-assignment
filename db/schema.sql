@@ -69,7 +69,9 @@ CREATE TABLE IF NOT EXISTS alert_history (
     INDEX idx_alerts_created (created_at DESC)
 ) ENGINE=InnoDB;
 
--- 초기 기본 장치 등록
+-- 초기 기본 장치 등록 (#1, #2)
 INSERT INTO devices (device_id, location_name, sensor_height_cm, warning_depth_cm, critical_depth_cm, mqtt_status)
-VALUES ('esp32-drain-01', '삼척시 도로변 개방형 배수로 실험 모형 #1', 30.0, 15.0, 22.0, 'offline')
+VALUES
+    ('esp32-drain-01', '삼척시 도로변 개방형 배수로 실험 모형 #1', 30.0, 15.0, 22.0, 'offline'),
+    ('esp32-drain-02', '삼척시 도로변 개방형 배수로 실험 모형 #2', 30.0, 15.0, 22.0, 'offline')
 ON DUPLICATE KEY UPDATE location_name = VALUES(location_name);

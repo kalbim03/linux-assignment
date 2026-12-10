@@ -142,12 +142,17 @@ class Database:
             row = cur.fetchone()
             if row:
                 return self._row_to_dict(row)
+            default_names = {
+                "esp32-drain-01": "삼척시 도로변 개방형 배수로 실험 모형 #1",
+                "esp32-drain-02": "삼척시 도로변 개방형 배수로 실험 모형 #2",
+            }
+            loc_name = default_names.get(device_id, f"삼척시 배수로 센서 노드 ({device_id})")
             cur.execute(
                 self._ph(
                     "INSERT INTO devices (device_id, location_name, sensor_height_cm, warning_depth_cm, critical_depth_cm, mqtt_status) "
                     "VALUES (%s, %s, %s, %s, %s, %s)"
                 ),
-                (device_id, f"배수로 센서 노드 ({device_id})", 30.0, 15.0, 22.0, "online"),
+                (device_id, loc_name, 30.0, 15.0, 22.0, "online"),
             )
             conn.commit()
             cur.execute(self._ph("SELECT * FROM devices WHERE device_id = %s"), (device_id,))

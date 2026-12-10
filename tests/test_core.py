@@ -115,6 +115,23 @@ class TestDrainageCore(unittest.TestCase):
         self.assertEqual(r1.status_code, 200)
         self.assertEqual(r2.status_code, 200)
 
+    def test_alert_cooldown_prevents_spam(self):
+        """동일 장치·동일 유형 경고가 쿨다운(15초) 이내 연속 발생 시 1건만 저장"""
+        for seq in (101, 102, 103):
+            self.processor.process_payload(
+                {
+                    "device_id": "esp32-drain-01",
+                    "seq_no": seq,
+                    "measured_at": f"2026-12-10 18:00:0{seq - 100}",
+                    "sensor_status": "timeout",
+                    "distance_cm": None,
+                    "water_depth_cm": None,
+                }
+            )
+        alerts = self.db.get_alerts(device_id="esp32-drain-01", limit=10)
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(alerts[0]["alert_type"], "SENSOR_ERROR")
+
 
 if __name__ == "__main__":
     unittest.main()

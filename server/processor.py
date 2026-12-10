@@ -9,9 +9,27 @@ from server.db import Database
 
 
 class DrainageProcessor:
-    def __init__(self, db: Database, detector: DrainageAnomalyDetector):
+    def __init__(
+        self,
+        db: Database,
+        detector: DrainageAnomalyDetector,
+        alert_cooldown_sec: float = 15.0,
+    ):
         self.db = db
         self.detector = detector
+        self.alert_cooldown_sec = alert_cooldown_sec
+        self._last_alert_at: Dict[tuple, datetime] = {}
+
+    def _should_emit_alert(self, device_id: str, alert_type: str, now: datetime) -> bool:
+        """동일 장치·동일 유형 경고가 쿨다운(기본 15초) 이내 반복 적재되는 도배 방지"""
+        if self.alert_cooldown_sec <= 0:
+            return True
+        key = (device_id, alert_type)
+        prev = self._last_alert_at.get(key)
+        if prev is not None and (now - prev).total_seconds() < self.alert_cooldown_sec:
+            return False
+        self._last_alert_at[key] = now
+        return True
 
     def process_payload(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         device_id = str(payload.get("device_id") or "esp32-drain-01")
@@ -60,7 +78,7 @@ class DrainageProcessor:
                 "status_label": "SENSOR_ERROR",
             }
             log_id = self.db.insert_log(record)
-            if log_id is not None:
+            if log_id is not None and self._should_emit_alert(device_id, "SENSOR_ERROR", now):
                 self.db.insert_alert(
                     device_id=device_id,
                     log_id=log_id,
@@ -176,7 +194,7 @@ class DrainageProcessor:
         }
 
         log_id = self.db.insert_log(record)
-        if log_id is not None and alert_type:
+        if log_id is not None and alert_type and self._should_emit_alert(device_id, alert_type, now):
             self.db.insert_alert(
                 device_id=device_id,
                 log_id=log_id,

@@ -276,12 +276,14 @@ async function fetchDashboard() {
   if (isFetching) return;
   isFetching = true;
   try {
-    const [healthRes, devicesRes, ovRes, logsRes, alertsRes] = await Promise.all([
+    const [healthRes, devicesRes, ovRes, logsRes, alertsRes, logs1Res, logs2Res] = await Promise.all([
       fetch("/api/health", { cache: "no-store" }),
       fetch("/api/devices", { cache: "no-store" }),
       fetch(`/api/overview?device_id=${encodeURIComponent(activeDeviceId)}`, { cache: "no-store" }),
       fetch(`/api/logs?device_id=${encodeURIComponent(activeDeviceId)}&limit=40`, { cache: "no-store" }),
       fetch(`/api/alerts?device_id=${encodeURIComponent(activeDeviceId)}&limit=25`, { cache: "no-store" }),
+      fetch("/api/logs?device_id=esp32-drain-01&limit=30", { cache: "no-store" }),
+      fetch("/api/logs?device_id=esp32-drain-02&limit=30", { cache: "no-store" }),
     ]);
 
     const health = await healthRes.json();
@@ -289,10 +291,12 @@ async function fetchDashboard() {
     const overview = await ovRes.json();
     const logsData = await logsRes.json();
     const alertsData = await alertsRes.json();
+    const logs1Data = await logs1Res.json();
+    const logs2Data = await logs2Res.json();
 
     allDevicesCache = devicesData.devices || [];
     liveLogsCache = logsData.logs || [];
-    renderAll(health, overview, liveLogsCache, alertsData.alerts || []);
+    renderAll(health, overview, liveLogsCache, alertsData.alerts || [], logs1Data.logs || [], logs2Data.logs || []);
   } catch (err) {
     console.error("대시보드 갱신 실패:", err);
   } finally {
@@ -300,7 +304,31 @@ async function fetchDashboard() {
   }
 }
 
-function renderAll(health, overview, logs, alerts) {
+function buildSingleAxisSvg(logs, field, color, maxVal, lines, unit, W, H) {
+  const valid = logs.length ? logs : [{ measured_at: "-", [field]: 0 }];
+  const L = 40, R = 12, T = 14, B = 24;
+  const pw = W - L - R, ph = H - T - B;
+  const x = (i) => L + (valid.length <= 1 ? pw / 2 : (i / (valid.length - 1)) * pw);
+  const y = (v) => T + ph - (Math.max(0, Math.min(maxVal, v || 0)) / maxVal) * ph;
+  const grid = [0, maxVal / 2, maxVal]
+    .map((v) => `<line x1="${L}" y1="${y(v)}" x2="${W - R}" y2="${y(v)}" stroke="#1f3a4d"/>
+      <text x="${L - 6}" y="${y(v) + 3}" text-anchor="end" fill="#7c9cae" font-size="9">${Math.round(v)}${unit}</text>`)
+    .join("");
+  const cuts = (lines || [])
+    .map((ln) => `<line x1="${L}" y1="${y(ln.v)}" x2="${W - R}" y2="${y(ln.v)}" stroke="${ln.c}" stroke-dasharray="5 5" stroke-width="1.3"/>`)
+    .join("");
+  const pts = valid.map((r, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(r[field]).toFixed(1)}`).join(" ");
+  const last = valid[valid.length - 1];
+  const lastT = (last.measured_at || "").slice(11, 19) || "-";
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    ${grid}${cuts}
+    <path d="${pts}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${x(valid.length - 1)}" cy="${y(last[field])}" r="4" fill="${color}" stroke="#fff" stroke-width="1.6"/>
+    <text x="${W - R}" y="${H - 6}" text-anchor="end" fill="#7c9cae" font-size="9">${lastT}</text>
+  </svg>`;
+}
+
+function renderAll(health, overview, logs, alerts, logs1, logs2) {
   const { device, latest, stats, test_mode } = overview;
 
   // 시계 및 상단 배지
@@ -393,6 +421,31 @@ function renderAll(health, overview, logs, alerts) {
     <span>센서 거리: ${latest?.distance_cm ?? "-"} cm</span>
   `;
   document.getElementById("overviewFeaturedChart").innerHTML = buildDualSvgChart(logs, liveNode.warn, liveNode.crit, 620, 228);
+
+  // 3열 동시 관제 카드 (노드 #1 수위 | 노드 #2 수위 | 선택 노드 AI 이상 평가)
+  const n1 = samcheokNodes[0], n2 = samcheokNodes[1];
+  const m1 = document.getElementById("cardNode1Metrics");
+  if (m1) {
+    m1.innerHTML = `<strong>${n1.cm.toFixed(1)}<small> cm</small></strong><span class="pill ${pillClass(n1.status)}">${n1.status}</span><span>최근 ${logs1.length}건</span>`;
+    document.getElementById("cardNode1Chart").innerHTML = buildSingleAxisSvg(
+      logs1, "water_depth_cm", "#48c8ee", 30, [{ v: 15, c: "#f3bd55" }, { v: 22, c: "#ff6475" }], "cm", 360, 195
+    );
+  }
+  const m2 = document.getElementById("cardNode2Metrics");
+  if (m2) {
+    m2.innerHTML = `<strong>${n2.cm.toFixed(1)}<small> cm</small></strong><span class="pill ${pillClass(n2.status)}">${n2.status}</span><span>최근 ${logs2.length}건</span>`;
+    document.getElementById("cardNode2Chart").innerHTML = buildSingleAxisSvg(
+      logs2, "water_depth_cm", "#35d6a0", 30, [{ v: 15, c: "#f3bd55" }, { v: 22, c: "#ff6475" }], "cm", 360, 195
+    );
+  }
+  const mAi = document.getElementById("cardAiMetrics");
+  if (mAi) {
+    document.getElementById("cardAiMeta").textContent = `${activeDeviceId} · 기준 65점`;
+    mAi.innerHTML = `<strong style="color:${aiVal >= 65 ? "#ff6475" : "#a78bfa"}">${aiVal !== null ? aiVal.toFixed(1) : "-"}<small> / 100</small></strong><span class="pill ${pillClass(statusLabel)}">${statusK}</span>`;
+    document.getElementById("cardAiChart").innerHTML = buildSingleAxisSvg(
+      logs, "ai_anomaly_score", "#a78bfa", 100, [{ v: 65, c: "#ff6475" }], "점", 360, 195
+    );
+  }
 
   // 하단 1: 배수로별 현재 상태 표 (LIVE 노드 클릭 시 해당 장치로 즉시 전환)
   document.getElementById("overviewNodesBody").innerHTML = samcheokNodes
