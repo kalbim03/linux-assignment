@@ -159,7 +159,10 @@ class DrainageAnomalyDetector:
         # decision_function: 양수=정상, 음수=이상
         raw_score = float(self.pipeline.decision_function(x)[0])
 
-        # 0~100 직관 점수로 정규화: decision_function == 0.0 이 정확히 65.0점(차트 판정 기준선)에 일치
-        normalized_score = float(np.clip(65.0 - raw_score * 320.0, 0.0, 100.0))
+        # 0~100 직관 점수로 정규화:
+        # - decision_function == 0.0 은 정확히 65.0점(차트 판정 기준선)에 일치 (판정 경계 불변)
+        # - 정상 구간(raw_score > 0)은 0~65점에 넓게 펼쳐 완전 건조/평시 상태가 5~18점대로 직관 표시
+        scale = 620.0 if raw_score > 0.0 else 320.0
+        normalized_score = float(np.clip(65.0 - raw_score * scale, 0.0, 100.0))
         is_anomaly = normalized_score >= 65.0
         return round(normalized_score, 2), is_anomaly
