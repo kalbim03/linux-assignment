@@ -7,6 +7,7 @@ import hmac
 import json
 import random
 import socket
+import time
 from urllib.error import URLError
 from urllib.parse import urlparse
 from urllib.request import urlopen
@@ -132,41 +133,66 @@ def api_v4_proxy(endpoint: str):
         return jsonify({"available": False, "endpoint": endpoint})
 
 
+_CAMERA_STATUS_CACHE: dict = {"ts": 0.0, "payload": {"available": False, "error": "initializing"}}
+_CAMERA_RESOLVE_CACHE: dict = {"ts": 0.0, "base": ""}
+
+
 def _resolve_camera_base_url() -> str:
-    """mDNS(.local) 호스트가 IPv6 link-local로 먼저 잡혀 지연되는 현상을 막기 위해 IPv4로 해석"""
+    """mDNS(.local) 호스트가 오프라인일 때 매 요청마다 수 초간 블로킹되는 현상을 막기 위해 15초 TTL 캐시 적용"""
     base = Config.CORAL_CAMERA_URL
     if not base:
         return ""
+    now_t = time.monotonic()
+    if _CAMERA_RESOLVE_CACHE["ts"] > 0 and (now_t - _CAMERA_RESOLVE_CACHE["ts"]) < 15.0:
+        return _CAMERA_RESOLVE_CACHE["base"]
+
     parsed = urlparse(base)
     host = parsed.hostname
     if not host:
+        _CAMERA_RESOLVE_CACHE.update({"ts": now_t, "base": base})
         return base
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    resolved = ""
     try:
         infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
         if infos:
             ipv4 = infos[0][4][0]
-            return f"{parsed.scheme}://{ipv4}:{port}"
+            resolved = f"{parsed.scheme}://{ipv4}:{port}"
     except OSError:
-        pass
-    return base
+        resolved = ""
+    _CAMERA_RESOLVE_CACHE.update({"ts": now_t, "base": resolved})
+    return resolved
 
 
 @app.route("/api/camera/status")
 def api_camera_status():
-    """Coral Dev Board 카메라 노드 연결 상태 확인"""
+    """Coral Dev Board 카메라 노드 연결 상태 확인 (오프라인 시 8초 캐시로 워커 블로킹 방지)"""
+    if not Config.CORAL_CAMERA_URL:
+        return jsonify({"available": False, "error": "CORAL_CAMERA_URL not configured"})
+    now_t = time.monotonic()
+    ttl = 3.0 if _CAMERA_STATUS_CACHE["payload"].get("available") else 8.0
+    if _CAMERA_STATUS_CACHE["ts"] > 0 and (now_t - _CAMERA_STATUS_CACHE["ts"]) < ttl:
+        return jsonify(_CAMERA_STATUS_CACHE["payload"])
+
     base = _resolve_camera_base_url()
     if not base:
-        return jsonify({"available": False, "error": "CORAL_CAMERA_URL not configured"})
+        res = {"available": False, "url": Config.CORAL_CAMERA_URL, "error": "host_unreachable"}
+        _CAMERA_STATUS_CACHE.update({"ts": now_t, "payload": res})
+        return jsonify(res)
     try:
-        with urlopen(f"{base}/health", timeout=1.5) as resp:
+        with urlopen(f"{base}/health", timeout=1.0) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
             if isinstance(payload, dict):
                 payload["available"] = payload.get("status") == "ok"
                 payload["url"] = base
+            else:
+                payload = {"available": False, "url": base}
+            _CAMERA_STATUS_CACHE.update({"ts": now_t, "payload": payload})
             return jsonify(payload)
     except (URLError, TimeoutError, OSError, ValueError):
-        return jsonify({"available": False, "url": base})
+        res = {"available": False, "url": base}
+        _CAMERA_STATUS_CACHE.update({"ts": now_t, "payload": res})
+        return jsonify(res)
 
 
 @app.route("/api/camera/stream")

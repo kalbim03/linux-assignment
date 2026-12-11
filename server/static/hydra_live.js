@@ -901,14 +901,16 @@ function loadSamcheokWeather() {
 // ===== 8-1. Coral 카메라 노드 상태 조회 및 ESP #1 경고 클릭 시 팝업 송출 =====
 let cameraStreamingActive = false;
 let coralCameraAvailable = false;
+let coralDirectUrl = "";
 
 async function pollCoralCameraStatus() {
   const healthEl = document.getElementById("healthCoralCam");
   const metaEl = document.getElementById("coralCamMeta");
   try {
-    const res = await fetch("/api/camera/status");
+    const res = await fetch("/api/camera/status", { cache: "no-store" });
     const data = await res.json();
     coralCameraAvailable = Boolean(data && data.available);
+    coralDirectUrl = coralCameraAvailable && data.url ? String(data.url).replace(/\/$/, "") : "";
     if (healthEl) {
       healthEl.textContent = coralCameraAvailable ? `ONLINE (${data.device || "/dev/video1"})` : "OFFLINE";
       healthEl.className = `pill ${coralCameraAvailable ? "ok" : "bad"}`;
@@ -918,6 +920,7 @@ async function pollCoralCameraStatus() {
     }
   } catch (e) {
     coralCameraAvailable = false;
+    coralDirectUrl = "";
     if (healthEl) {
       healthEl.textContent = "OFFLINE";
       healthEl.className = "pill bad";
@@ -933,14 +936,18 @@ function openCoralCameraModal(reasonText) {
   if (!modal || !img) return;
   modal.classList.add("open");
   if (reasonEl) {
-    reasonEl.textContent = reasonText || "배수로 #1 경고 감지 · 실시간 현장 영상";
+    reasonEl.textContent = coralCameraAvailable
+      ? reasonText || "배수로 #1 경고 감지 · 실시간 현장 영상"
+      : "Coral 카메라 노드가 현재 오프라인입니다 (전원/Wi-Fi 확인)";
   }
   if (badge) {
-    badge.textContent = coralCameraAvailable ? "🚨 LIVE 송출 중" : "카메라 연결 확인 중";
+    badge.textContent = coralCameraAvailable ? "🚨 LIVE 송출 중" : "오프라인";
     badge.className = `pill ${coralCameraAvailable ? "bad" : "warn"}`;
   }
-  if (!cameraStreamingActive) {
-    img.src = `/api/camera/stream?t=${Date.now()}`;
+  if (!cameraStreamingActive && coralCameraAvailable) {
+    // Gunicorn sync 워커 블로킹을 피하기 위해 Coral IPv4 직결 스트림 우선 사용
+    const streamUrl = coralDirectUrl ? `${coralDirectUrl}/stream?t=${Date.now()}` : `/api/camera/stream?t=${Date.now()}`;
+    img.src = streamUrl;
     cameraStreamingActive = true;
   }
 }
@@ -967,6 +974,6 @@ function updateCoralCameraPanel(n1, n2) {
 loadSamcheokWeather();
 setInterval(loadSamcheokWeather, 30 * 60 * 1000);
 pollCoralCameraStatus();
-setInterval(pollCoralCameraStatus, 3000);
+setInterval(pollCoralCameraStatus, 8000);
 fetchDashboard();
 setInterval(fetchDashboard, 500);
