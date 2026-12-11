@@ -183,16 +183,21 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
 .healthrow{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;border-bottom:1px solid #e2e8f0;background:#ffffff;color:#334155;font-size:11px}
 .healthrow:nth-child(even){background:#f8fafc}
 
-/* Coral Alert Camera Panel */
-.coral-cam-box{margin-bottom:13px;transition:border-color .2s,box-shadow .2s}
-.coral-cam-box.alert-active{border-color:#dc2626;box-shadow:0 0 0 2px rgba(220,38,38,.18)}
-.coral-cam-box.alert-active .boxtitle{background:#fef2f2;color:#b91c1c;border-bottom-color:#fecaca}
-.coral-cam-standby{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:6px;color:#475569;font-size:11px}
-.coral-cam-stage{position:relative;background:#0f172a;border-radius:6px;overflow:hidden;min-height:260px;max-height:420px;display:flex;align-items:center;justify-content:center}
-.coral-cam-stage img{display:block;max-width:100%;max-height:420px;width:auto;height:auto;object-fit:contain}
-.coral-cam-overlay{position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:8px;padding:5px 10px;border-radius:6px;background:rgba(15,23,42,.78);color:#f8fafc;font-size:11px;font-weight:700;backdrop-filter:blur(4px)}
+/* Coral Alert Camera Popup Modal */
+.dss-stat.dss-clickable{cursor:pointer;transition:transform .15s,box-shadow .15s}
+.dss-stat.dss-clickable:hover{transform:translateY(-2px);box-shadow:0 0 0 2px rgba(220,38,38,.45),0 10px 24px rgba(15,23,42,.18)}
+.cam-modal-backdrop{position:fixed;inset:0;z-index:320;background:rgba(15,23,42,.74);backdrop-filter:blur(5px);display:none;align-items:center;justify-content:center;padding:16px}
+.cam-modal-backdrop.open{display:flex}
+.cam-modal{width:min(780px,94vw);background:#ffffff;border:1px solid #cbd5e1;border-radius:14px;overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,.45)}
+.cam-modal-head{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#fef2f2;border-bottom:1px solid #fecaca;color:#991b1b;font-weight:700;font-size:13px}
+.cam-modal-head .coral-cam-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
+.cam-modal-body{padding:14px;background:#ffffff}
+.coral-cam-stage{position:relative;background:#0f172a;border-radius:8px;overflow:hidden;min-height:320px;max-height:70vh;display:flex;align-items:center;justify-content:center}
+.coral-cam-stage img{display:block;max-width:100%;max-height:70vh;width:auto;height:auto;object-fit:contain}
+.coral-cam-overlay{position:absolute;left:12px;top:12px;display:flex;align-items:center;gap:8px;padding:6px 11px;border-radius:6px;background:rgba(15,23,42,.82);color:#f8fafc;font-size:11px;font-weight:700;backdrop-filter:blur(4px)}
 .coral-cam-dot{width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.35)}
-.coral-cam-actions{display:flex;align-items:center;gap:6px;margin-left:auto}
+.cam-mini-btn{background:#fef2f2;border:1px solid #fca5a5;color:#b91c1c;border-radius:4px;padding:3px 7px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap}
+.cam-mini-btn:hover{background:#dc2626;color:#ffffff;border-color:#dc2626}
 
 /* Level Trends Page */
 #level.level-scenic-background{position:relative;isolation:isolate;min-height:calc(100vh - 150px);padding:12px;border:1px solid #e2e8f0;border-radius:9px;background:#ffffff}
@@ -362,32 +367,6 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
         </div>
       </div>
 
-      <!-- Coral 현장 카메라: 수위 이상/경고 발생 시 자동 송출 -->
-      <div id="coralCamBox" class="box coral-cam-box">
-        <div class="boxtitle">
-          <span>📹 Coral 현장 카메라 (이상 감지 자동 송출)</span>
-          <span id="coralCamBadge" class="pill ok">대기 중 (정상)</span>
-          <div class="coral-cam-actions">
-            <small id="coralCamMeta">Coral Dev Board · /dev/video1</small>
-            <a id="coralCamSnapBtn" class="zero-btn" href="/api/camera/snapshot" target="_blank" rel="noopener" style="text-decoration:none;display:none;">📷 스냅샷</a>
-            <button type="button" id="coralCamToggleBtn" class="zero-btn" onclick="toggleManualCamera()">▶ 수동 송출</button>
-          </div>
-        </div>
-        <div class="inner">
-          <div id="coralCamStandby" class="coral-cam-standby">
-            <span>정상 운영 중입니다. 수위 <b>주의·위험</b> 또는 <b>AI 이상</b>이 감지되면 Coral 보드 실시간 현장 영상이 자동으로 송출됩니다.</span>
-            <span id="coralCamConnText" style="font-weight:700;color:#64748b;">카메라 상태 확인 중...</span>
-          </div>
-          <div id="coralCamStage" class="coral-cam-stage" style="display:none;">
-            <img id="coralCamImg" alt="Coral 현장 실시간 영상" />
-            <div class="coral-cam-overlay">
-              <i class="coral-cam-dot"></i>
-              <span id="coralCamReason">이상 감지 · 실시간 현장 송출 중</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <div class="lower">
         <div class="box">
           <div class="boxtitle">배수로별 현재 상태 <small>LIVE 실측 + 삼척 시범 구역</small></div>
@@ -519,6 +498,30 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
       <span id="footerBackend">DB: 확인 중 · USER: OPERATOR</span>
     </div>
   </main>
+</div>
+
+<!-- ESP #1 경고 클릭 시 열리는 Coral 실시간 카메라 팝업 모달 -->
+<div id="coralCamModal" class="cam-modal-backdrop" role="dialog" aria-modal="true" aria-label="배수로 #1 현장 실시간 카메라" onclick="if(event.target===this)closeCoralCameraModal()">
+  <div class="cam-modal">
+    <div class="cam-modal-head">
+      <span>📹 배수로 #1 (esp32-drain-01) 현장 실시간 카메라</span>
+      <span id="coralCamBadge" class="pill bad">LIVE</span>
+      <div class="coral-cam-actions">
+        <small id="coralCamMeta" style="color:#64748b;font-weight:600;">Coral Dev Board · /dev/video1</small>
+        <a id="coralCamSnapBtn" class="zero-btn" href="/api/camera/snapshot" target="_blank" rel="noopener" style="text-decoration:none;">📷 스냅샷</a>
+        <button type="button" class="zero-btn" onclick="closeCoralCameraModal()">✕ 닫기</button>
+      </div>
+    </div>
+    <div class="cam-modal-body">
+      <div id="coralCamStage" class="coral-cam-stage">
+        <img id="coralCamImg" alt="Coral 현장 실시간 영상" />
+        <div class="coral-cam-overlay">
+          <i class="coral-cam-dot"></i>
+          <span id="coralCamReason">배수로 #1 경고 감지 · 실시간 현장 영상</span>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>

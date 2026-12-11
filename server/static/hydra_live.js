@@ -138,7 +138,10 @@ document.addEventListener("click", (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") toggleNavPopup(false);
+  if (e.key === "Escape") {
+    toggleNavPopup(false);
+    closeCoralCameraModal();
+  }
 });
 
 function showPage(id) {
@@ -433,7 +436,7 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   }
   document.getElementById("kpiAiComp").textContent = `AI 탐지 ${stats?.ai_anomalies || 0}건 / 임계값 ${stats?.threshold_anomalies || 0}건`;
 
-  const updateDssCard = (cardId, badgeId, subId, lat) => {
+  const updateDssCard = (cardId, badgeId, subId, lat, enableCamClick = false) => {
     const card = document.getElementById(cardId);
     const badge = document.getElementById(badgeId);
     const sub = document.getElementById(subId);
@@ -441,23 +444,43 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
     const lbl = lat?.status_label || "NORMAL";
     const isCrit = lbl === "ANOMALY" || lbl === "SENSOR_ERROR" || (lat?.inspection_needed && lbl !== "WARNING");
     const isWarn = !isCrit && (lbl === "WARNING" || Boolean(lat?.inspection_needed));
-    card.classList.remove("dss-neon-bad", "dss-neon-warn");
+    card.classList.remove("dss-neon-bad", "dss-neon-warn", "dss-clickable");
     badge.className = "dss-full-badge";
+    card.onclick = null;
+    card.removeAttribute("title");
     if (isCrit) {
       card.classList.add("dss-neon-bad");
       badge.textContent = lbl === "SENSOR_ERROR" ? "⚠ 센서 점검 필요" : "⚠ 현장 점검 필요";
-      sub.textContent = lbl === "SENSOR_ERROR" ? "초음파 센서 연결·전원 점검" : "비정상 수위/배수 패턴 감지";
+      const baseSub = lbl === "SENSOR_ERROR" ? "초음파 센서 연결·전원 점검" : "비정상 수위/배수 패턴 감지";
+      sub.textContent = enableCamClick ? `${baseSub} · 📹 클릭하여 카메라 확인` : baseSub;
+      if (enableCamClick) {
+        card.classList.add("dss-clickable");
+        card.title = "클릭하여 배수로 #1 실시간 현장 카메라 열기";
+        card.onclick = () => {
+          const depthTxt = lat?.water_depth_cm != null ? `${Number(lat.water_depth_cm).toFixed(1)}cm` : "-";
+          const aiTxt = lat?.ai_anomaly_score != null ? `AI ${Number(lat.ai_anomaly_score).toFixed(1)}` : "";
+          openCoralCameraModal(`LIVE #1 ${badge.textContent} (${depthTxt}${aiTxt ? " · " + aiTxt : ""})`);
+        };
+      }
     } else if (isWarn) {
       card.classList.add("dss-neon-warn");
       badge.textContent = "⚠ 주의 관찰 필요";
-      sub.textContent = "주의 수위 도달 — 지속 관찰";
+      sub.textContent = enableCamClick ? "주의 수위 도달 · 📹 클릭하여 카메라 확인" : "주의 수위 도달 — 지속 관찰";
+      if (enableCamClick) {
+        card.classList.add("dss-clickable");
+        card.title = "클릭하여 배수로 #1 실시간 현장 카메라 열기";
+        card.onclick = () => {
+          const depthTxt = lat?.water_depth_cm != null ? `${Number(lat.water_depth_cm).toFixed(1)}cm` : "-";
+          openCoralCameraModal(`LIVE #1 주의 수위 도달 (${depthTxt})`);
+        };
+      }
     } else {
       badge.textContent = "● 정상 운영";
       sub.textContent = "특이 배수 이상 징후 없음";
     }
   };
-  updateDssCard("kpiDssCard1", "kpiDssBadge1", "kpiDssSub1", dev1Lat);
-  updateDssCard("kpiDssCard2", "kpiDssBadge2", "kpiDssSub2", dev2Lat);
+  updateDssCard("kpiDssCard1", "kpiDssBadge1", "kpiDssSub1", dev1Lat, true);
+  updateDssCard("kpiDssCard2", "kpiDssBadge2", "kpiDssSub2", dev2Lat, false);
 
   document.getElementById("kpiLatency").textContent = stats ? stats.avg_latency_ms : "-";
   document.getElementById("kpiTotalLogs").textContent = `누적 ${stats?.total_logs || 0}건 · 오류 ${stats?.sensor_errors || 0}건`;
@@ -549,6 +572,7 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
           </div>
           <div class="alarm-right">
             <time>${(a.created_at || "").slice(11, 19)}</time>
+            ${(a.device_id || "esp32-drain-01") === "esp32-drain-01" ? `<button type="button" class="cam-mini-btn" onclick="openCoralCameraModal('${esc(a.alert_type)} · 수위 ${esc(a.water_depth_cm ?? "-")}cm')">📹 캠</button>` : ""}
             ${a.acknowledged ? '<span style="color:#6c8b9c;font-size:10px">확인됨</span>' : `<button class="ack-btn" onclick="ackAlert(${a.id})">확인</button>`}
           </div>
         </div>`
@@ -601,7 +625,7 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
             <td><span class="pill ${pillClass(a.severity)}">${esc(a.severity)}</span></td>
             <td>${esc(a.message)}</td>
             <td>${esc(a.water_depth_cm ?? "-")} cm / ${esc(a.ai_score ?? "-")}</td>
-            <td>${a.acknowledged ? "확인됨" : `<button class="ack-btn" onclick="ackAlert(${Number(a.id)})">확인</button>`}</td>
+            <td>${(a.device_id || "esp32-drain-01") === "esp32-drain-01" ? `<button type="button" class="cam-mini-btn" style="margin-right:4px" onclick="openCoralCameraModal('${esc(a.alert_type)} · 수위 ${esc(a.water_depth_cm ?? "-")}cm')">📹 캠</button>` : ""}${a.acknowledged ? "확인됨" : `<button class="ack-btn" onclick="ackAlert(${Number(a.id)})">확인</button>`}</td>
           </tr>`
         )
         .join("")
@@ -874,14 +898,12 @@ function loadSamcheokWeather() {
     });
 }
 
-// ===== 8-1. Coral 카메라 노드 상태 조회 및 이상 시 자동 화면 송출 =====
-let manualCameraOn = false;
+// ===== 8-1. Coral 카메라 노드 상태 조회 및 ESP #1 경고 클릭 시 팝업 송출 =====
 let cameraStreamingActive = false;
 let coralCameraAvailable = false;
 
 async function pollCoralCameraStatus() {
   const healthEl = document.getElementById("healthCoralCam");
-  const connText = document.getElementById("coralCamConnText");
   const metaEl = document.getElementById("coralCamMeta");
   try {
     const res = await fetch("/api/camera/status");
@@ -890,12 +912,6 @@ async function pollCoralCameraStatus() {
     if (healthEl) {
       healthEl.textContent = coralCameraAvailable ? `ONLINE (${data.device || "/dev/video1"})` : "OFFLINE";
       healthEl.className = `pill ${coralCameraAvailable ? "ok" : "bad"}`;
-    }
-    if (connText) {
-      connText.textContent = coralCameraAvailable
-        ? `● Coral 카메라 연결됨 (${data.width || 640}×${data.height || 480})`
-        : "○ Coral 카메라 오프라인";
-      connText.style.color = coralCameraAvailable ? "#059669" : "#dc2626";
     }
     if (metaEl && data.url) {
       metaEl.textContent = `${data.url.replace(/^https?:\/\//, "")} · ${data.device || "/dev/video1"}`;
@@ -906,77 +922,44 @@ async function pollCoralCameraStatus() {
       healthEl.textContent = "OFFLINE";
       healthEl.className = "pill bad";
     }
-    if (connText) {
-      connText.textContent = "○ Coral 카메라 연결 확인 실패";
-      connText.style.color = "#dc2626";
-    }
   }
 }
 
-function toggleManualCamera() {
-  manualCameraOn = !manualCameraOn;
-  const btn = document.getElementById("coralCamToggleBtn");
-  if (btn) {
-    btn.textContent = manualCameraOn ? "⏹ 수동 중지" : "▶ 수동 송출";
-    btn.classList.toggle("done", manualCameraOn);
+function openCoralCameraModal(reasonText) {
+  const modal = document.getElementById("coralCamModal");
+  const img = document.getElementById("coralCamImg");
+  const reasonEl = document.getElementById("coralCamReason");
+  const badge = document.getElementById("coralCamBadge");
+  if (!modal || !img) return;
+  modal.classList.add("open");
+  if (reasonEl) {
+    reasonEl.textContent = reasonText || "배수로 #1 경고 감지 · 실시간 현장 영상";
   }
-  updateCoralCameraPanel(samcheokNodes[0], samcheokNodes[1]);
+  if (badge) {
+    badge.textContent = coralCameraAvailable ? "🚨 LIVE 송출 중" : "카메라 연결 확인 중";
+    badge.className = `pill ${coralCameraAvailable ? "bad" : "warn"}`;
+  }
+  if (!cameraStreamingActive) {
+    img.src = `/api/camera/stream?t=${Date.now()}`;
+    cameraStreamingActive = true;
+  }
+}
+
+function closeCoralCameraModal() {
+  const modal = document.getElementById("coralCamModal");
+  const img = document.getElementById("coralCamImg");
+  if (modal) modal.classList.remove("open");
+  if (img && cameraStreamingActive) {
+    img.removeAttribute("src");
+    cameraStreamingActive = false;
+  }
 }
 
 function updateCoralCameraPanel(n1, n2) {
-  const box = document.getElementById("coralCamBox");
-  const badge = document.getElementById("coralCamBadge");
-  const standby = document.getElementById("coralCamStandby");
-  const stage = document.getElementById("coralCamStage");
-  const img = document.getElementById("coralCamImg");
+  const modal = document.getElementById("coralCamModal");
   const reasonEl = document.getElementById("coralCamReason");
-  const snapBtn = document.getElementById("coralCamSnapBtn");
-  if (!box || !stage || !img) return;
-
-  const alertNodes = [n1, n2].filter((n) => n && (n.status === "위험" || n.status === "주의" || n.ai >= 65));
-  const isAlert = alertNodes.length > 0;
-  const shouldStream = isAlert || manualCameraOn;
-
-  box.classList.toggle("alert-active", isAlert);
-  if (badge) {
-    if (isAlert) {
-      badge.textContent = "🚨 이상 감지 · 자동 송출 중";
-      badge.className = "pill bad";
-    } else if (manualCameraOn) {
-      badge.textContent = "수동 송출 중";
-      badge.className = "pill warn";
-    } else {
-      badge.textContent = "대기 중 (정상)";
-      badge.className = "pill ok";
-    }
-  }
-
-  if (shouldStream) {
-    if (standby) standby.style.display = "none";
-    stage.style.display = "flex";
-    if (snapBtn) snapBtn.style.display = "inline-block";
-    if (reasonEl) {
-      if (isAlert) {
-        const desc = alertNodes
-          .map((n) => `${n.deviceId === "esp32-drain-01" ? "LIVE #1" : "LIVE #2"} ${n.status} (${n.cm.toFixed(1)}cm · AI ${n.ai.toFixed(1)})`)
-          .join(" / ");
-        reasonEl.textContent = `LIVE 자동 송출 · ${desc}`;
-      } else {
-        reasonEl.textContent = "LIVE 수동 미리보기 · Coral Dev Board";
-      }
-    }
-    if (!cameraStreamingActive) {
-      img.src = `/api/camera/stream?t=${Date.now()}`;
-      cameraStreamingActive = true;
-    }
-  } else {
-    if (cameraStreamingActive) {
-      img.removeAttribute("src");
-      cameraStreamingActive = false;
-    }
-    stage.style.display = "none";
-    if (standby) standby.style.display = "flex";
-    if (snapBtn) snapBtn.style.display = "none";
+  if (modal && modal.classList.contains("open") && reasonEl && n1) {
+    reasonEl.textContent = `LIVE #1 ${n1.status} · 수위 ${n1.cm.toFixed(1)}cm · AI ${n1.ai.toFixed(1)}`;
   }
 }
 
