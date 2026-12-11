@@ -2,10 +2,38 @@
 센서 데이터 수신 -> 전처리 -> Isolation Forest 추론 -> DSS 점검 판단 -> DB 저장 및 경고 생성
 """
 from datetime import datetime
+import re
 from typing import Any, Dict, Optional
 
 from server.ai_model import DrainageAnomalyDetector, extract_features
 from server.db import Database
+
+ALLOWED_SENSOR_STATUS = {"ok", "timeout", "out_of_range", "checksum_error"}
+DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def sanitize_device_id(raw: Any, default: str = "esp32-drain-01") -> str:
+    val = str(raw or "").strip()
+    return val if DEVICE_ID_RE.match(val) else default
+
+
+def _safe_float(val: Any) -> Optional[float]:
+    if val is None or val == "":
+        return None
+    try:
+        f = float(val)
+        return f if (f == f and abs(f) != float("inf")) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _safe_int(val: Any, default: Optional[int] = None) -> Optional[int]:
+    if val is None or val == "":
+        return default
+    try:
+        return int(float(val))
+    except (TypeError, ValueError):
+        return default
 
 
 class DrainageProcessor:
@@ -21,23 +49,29 @@ class DrainageProcessor:
         self._last_alert_at: Dict[tuple, datetime] = {}
 
     def _should_emit_alert(self, device_id: str, alert_type: str, now: datetime) -> bool:
-        """동일 장치·동일 유형 경고가 쿨다운(기본 15초) 이내 반복 적재되는 도배 방지"""
+        """동일 장치·동일 유형 경고가 쿨다운(기본 15초) 이내 반복 적재되는 도배 방지 (프로세스 간 DB 공유)"""
         if self.alert_cooldown_sec <= 0:
             return True
         key = (device_id, alert_type)
         prev = self._last_alert_at.get(key)
         if prev is not None and (now - prev).total_seconds() < self.alert_cooldown_sec:
             return False
+        if self.db.has_recent_alert(device_id, alert_type, self.alert_cooldown_sec):
+            self._last_alert_at[key] = now
+            return False
         self._last_alert_at[key] = now
         return True
 
     def process_payload(self, payload: Dict[str, Any]) -> Dict[str, Any]:
-        device_id = str(payload.get("device_id") or "esp32-drain-01")
+        if not isinstance(payload, dict):
+            raise ValueError("payload must be a JSON object")
+
+        device_id = sanitize_device_id(payload.get("device_id"))
         device = self.db.ensure_device(device_id)
 
         now = datetime.now()
         received_at_str = now.strftime("%Y-%m-%d %H:%M:%S")
-        measured_at_str = payload.get("measured_at") or received_at_str
+        measured_at_str = str(payload.get("measured_at") or received_at_str)
 
         latency_ms = 0
         try:
@@ -46,23 +80,25 @@ class DrainageProcessor:
         except ValueError:
             measured_at_str = received_at_str
 
-        seq_no = int(payload.get("seq_no") or int(now.timestamp()))
-        sensor_status = str(payload.get("sensor_status") or "ok")
-        rssi = payload.get("rssi")
+        seq_no = _safe_int(payload.get("seq_no"), default=int(now.timestamp()))
+        raw_status = str(payload.get("sensor_status") or "ok").strip()
+        sensor_status = raw_status if raw_status in ALLOWED_SENSOR_STATUS else "invalid"
+        rssi = _safe_int(payload.get("rssi"), default=None)
+
+        raw_distance = _safe_float(payload.get("distance_cm"))
+        raw_depth = _safe_float(payload.get("water_depth_cm"))
 
         self.db.update_device_status(device_id, "online", received_at_str)
 
         # 1. 센서 오류 처리 (AI 탐지 성과로 부풀려지지 않도록 ai_is_anomaly=0으로 분리)
-        if sensor_status != "ok" or (
-            payload.get("water_depth_cm") is None and payload.get("distance_cm") is None
-        ):
+        if sensor_status != "ok" or (raw_depth is None and raw_distance is None):
             record = {
                 "device_id": device_id,
                 "seq_no": seq_no,
                 "measured_at": measured_at_str,
                 "received_at": received_at_str,
                 "latency_ms": latency_ms,
-                "distance_cm": payload.get("distance_cm"),
+                "distance_cm": raw_distance,
                 "water_depth_cm": None,
                 "delta_depth_cm": None,
                 "rate_cm_per_min": None,
@@ -94,11 +130,11 @@ class DrainageProcessor:
         # 2. 정상 수치 데이터 특징 추출
         # distance_cm이 전달된 경우 DB의 sensor_height_cm을 단일 기준(Single Source of Truth)으로 수심 계산
         sensor_height_cm = float(device.get("sensor_height_cm", 30.0))
-        if payload.get("distance_cm") is not None:
-            distance_cm = float(payload["distance_cm"])
+        if raw_distance is not None:
+            distance_cm = raw_distance
             water_depth = round(max(0.0, sensor_height_cm - distance_cm), 2)
         else:
-            water_depth = float(payload["water_depth_cm"])
+            water_depth = raw_depth
             distance_cm = round(max(0.0, sensor_height_cm - water_depth), 2)
 
         recent_logs = self.db.get_recent_logs(device_id, limit=8)

@@ -132,6 +132,62 @@ class TestDrainageCore(unittest.TestCase):
         self.assertEqual(len(alerts), 1)
         self.assertEqual(alerts[0]["alert_type"], "SENSOR_ERROR")
 
+    def test_xss_sensor_status_sanitized(self):
+        """H1: 외부 입력 sensor_status에 스크립트 주입 시 화이트리스트로 차단"""
+        rec = self.processor.process_payload(
+            {
+                "device_id": "esp32-drain-01",
+                "seq_no": 201,
+                "measured_at": "2026-12-11 15:00:00",
+                "sensor_status": "<img src=x onerror=alert(1)>",
+                "water_depth_cm": None,
+            }
+        )
+        self.assertEqual(rec["sensor_status"], "invalid")
+        alerts = self.db.get_alerts(device_id="esp32-drain-01", limit=5)
+        self.assertTrue(alerts)
+        self.assertNotIn("<img", alerts[0]["message"])
+
+    def test_malformed_payload_types_do_not_crash(self):
+        """H2: 비숫자 문자열 payload에도 크래시 없이 SENSOR_ERROR로 안전 처리"""
+        rec = self.processor.process_payload(
+            {
+                "device_id": "esp32-drain-01",
+                "seq_no": "not-an-int",
+                "measured_at": "bad-date",
+                "sensor_status": "ok",
+                "water_depth_cm": "abc",
+                "distance_cm": "xyz",
+                "rssi": "bad",
+            }
+        )
+        self.assertEqual(rec["status_label"], "SENSOR_ERROR")
+        self.assertIsInstance(rec["seq_no"], int)
+
+    def test_alert_cooldown_shared_across_processors(self):
+        """M4: 별도 프로세서(워커) 인스턴스 간에도 DB 기반 15초 경고 쿨다운 공유"""
+        p2 = DrainageProcessor(self.db, self.detector, alert_cooldown_sec=15.0)
+        self.processor.process_payload(
+            {
+                "device_id": "esp32-drain-02",
+                "seq_no": 301,
+                "measured_at": "2026-12-11 15:10:00",
+                "sensor_status": "timeout",
+                "water_depth_cm": None,
+            }
+        )
+        p2.process_payload(
+            {
+                "device_id": "esp32-drain-02",
+                "seq_no": 302,
+                "measured_at": "2026-12-11 15:10:02",
+                "sensor_status": "timeout",
+                "water_depth_cm": None,
+            }
+        )
+        alerts = self.db.get_alerts(device_id="esp32-drain-02", limit=10)
+        self.assertEqual(len(alerts), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

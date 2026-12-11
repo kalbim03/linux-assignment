@@ -12,7 +12,7 @@ import paho.mqtt.client as mqtt
 from server.ai_model import DrainageAnomalyDetector
 from server.config import Config, is_test_mode_enabled, set_test_mode
 from server.db import Database
-from server.processor import DrainageProcessor
+from server.processor import DrainageProcessor, sanitize_device_id
 
 logging.basicConfig(
     level=logging.INFO,
@@ -57,49 +57,52 @@ def main() -> None:
         topic = msg.topic
         try:
             payload = json.loads(msg.payload.decode("utf-8"))
-        except Exception as exc:
-            logger.error("JSON 파싱 오류 [%s]: %s", topic, exc)
-            return
+            if not isinstance(payload, dict):
+                raise ValueError("payload must be a JSON object")
 
-        if topic == Config.MQTT_TOPIC_CONTROL:
-            enabled = bool(payload.get("enabled", False))
-            set_test_mode(enabled)
-            if enabled:
-                logger.info("[TESTMODE] 활성화됨 - 실제 ESP32 수신을 무시하고 모의 데이터(source=mock)만 처리합니다.")
-            else:
-                logger.info("[TESTMODE] 비활성화됨 - 실제 ESP32 센서 데이터 수신을 재개합니다.")
-            return
+            if topic == Config.MQTT_TOPIC_CONTROL:
+                enabled = bool(payload.get("enabled", False))
+                set_test_mode(enabled)
+                if enabled:
+                    logger.info("[TESTMODE] 활성화됨 - 실제 ESP32 수신을 무시하고 모의 데이터(source=mock)만 처리합니다.")
+                else:
+                    logger.info("[TESTMODE] 비활성화됨 - 실제 ESP32 센서 데이터 수신을 재개합니다.")
+                return
 
-        if is_test_mode_enabled() and payload.get("source") != "mock":
-            logger.info("[TESTMODE] 실제 센서 메시지 무시 [%s] (테스트 모드 ON)", topic)
-            return
+            if is_test_mode_enabled() and payload.get("source") != "mock":
+                logger.info("[TESTMODE] 실제 센서 메시지 무시 [%s] (테스트 모드 ON)", topic)
+                return
 
-        if topic.endswith("/status"):
-            device_id = str(payload.get("device_id") or topic.split("/")[2])
-            status = str(payload.get("status") or "offline")
-            db.update_device_status(device_id, status)
-            logger.info("[STATUS] %s -> %s", device_id, status)
-            if status == "offline":
-                db.insert_alert(
-                    device_id=device_id,
-                    log_id=None,
-                    alert_type="MQTT_OFFLINE",
-                    severity="WARNING",
-                    message=f"장치({device_id}) MQTT 통신 연결 끊김 감지 (LWT)",
-                    ai_score=None,
-                    water_depth_cm=None,
-                )
-            return
+            if topic.endswith("/status"):
+                parts = topic.split("/")
+                topic_dev = parts[2] if len(parts) > 2 else "esp32-drain-01"
+                device_id = sanitize_device_id(payload.get("device_id") or topic_dev)
+                status = "online" if str(payload.get("status") or "").lower() == "online" else "offline"
+                db.update_device_status(device_id, status)
+                logger.info("[STATUS] %s -> %s (retain=%s)", device_id, status, bool(msg.retain))
+                if status == "offline" and not msg.retain and not db.has_recent_alert(device_id, "MQTT_OFFLINE", 15.0):
+                    db.insert_alert(
+                        device_id=device_id,
+                        log_id=None,
+                        alert_type="MQTT_OFFLINE",
+                        severity="WARNING",
+                        message=f"장치({device_id}) MQTT 통신 연결 끊김 감지 (LWT)",
+                        ai_score=None,
+                        water_depth_cm=None,
+                    )
+                return
 
-        result = processor.process_payload(payload)
-        logger.info(
-            "[DATA] %s #%s | 수위=%scm | AI점수=%s | 상태=%s",
-            result["device_id"],
-            result["seq_no"],
-            result["water_depth_cm"],
-            result["ai_anomaly_score"],
-            result["status_label"],
-        )
+            result = processor.process_payload(payload)
+            logger.info(
+                "[DATA] %s #%s | 수위=%scm | AI점수=%s | 상태=%s",
+                result["device_id"],
+                result["seq_no"],
+                result["water_depth_cm"],
+                result["ai_anomaly_score"],
+                result["status_label"],
+            )
+        except Exception:
+            logger.exception("MQTT 메시지 처리 실패 [%s]: %r", topic, msg.payload[:200])
 
     client.on_connect = on_connect
     client.on_disconnect = on_disconnect

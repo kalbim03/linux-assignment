@@ -265,10 +265,10 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
   <button id="navFab" class="nav-fab" type="button" aria-label="메뉴 열기" aria-expanded="false" title="메뉴 열기" onclick="toggleNavPopup()">☰</button>
   <aside id="navPopup" class="left nav-popup" aria-label="탐색 메뉴">
     <div class="lefthead">▣&nbsp; NAVIGATION</div>
-    <div class="navitem selected" onclick="showPage('overview')"><span class="navico">▦</span><span>종합 감시</span></div>
-    <div class="navitem" onclick="showPage('level')"><span class="navico">⌁</span><span>수위 트렌드</span></div>
-    <div class="navitem" onclick="showPage('alarm')"><span class="navico">⚑</span><span>경보 이력</span></div>
-    <div class="navitem" onclick="showPage('device')"><span class="navico">▤</span><span>장치 현황</span></div>
+    <button type="button" class="navitem selected" onclick="showPage('overview')"><span class="navico">▦</span><span>종합 감시</span></button>
+    <button type="button" class="navitem" onclick="showPage('level')"><span class="navico">⌁</span><span>수위 트렌드</span></button>
+    <button type="button" class="navitem" onclick="showPage('alarm')"><span class="navico">⚑</span><span>경보 이력</span></button>
+    <button type="button" class="navitem" onclick="showPage('device')"><span class="navico">▤</span><span>장치 현황</span></button>
     <div class="leftnote">
       <b>실측 기준 (모형 #1)</b><br>
       장치: {{ default_device_id }}<br>

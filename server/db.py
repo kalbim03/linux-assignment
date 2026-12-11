@@ -2,7 +2,7 @@
 MariaDB(라즈베리파이 운영) 및 SQLite(로컬 테스트) 공용 데이터베이스 액세스 레이어
 """
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 import sqlite3
 from typing import Any, Dict, List, Optional
@@ -235,6 +235,23 @@ class Database:
             if "UNIQUE" in str(exc).upper() or "DUPLICATE" in str(exc).upper():
                 return None
             raise
+
+    def has_recent_alert(self, device_id: str, alert_type: str, cooldown_sec: float = 15.0) -> bool:
+        """프로세스/워커 간 공유되는 DB 기반 경고 쿨다운 조회"""
+        if cooldown_sec <= 0:
+            return False
+        cutoff = (datetime.now() - timedelta(seconds=cooldown_sec)).strftime("%Y-%m-%d %H:%M:%S")
+        with self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                self._ph(
+                    "SELECT id FROM alert_history "
+                    "WHERE device_id = %s AND alert_type = %s AND created_at >= %s "
+                    "ORDER BY id DESC LIMIT 1"
+                ),
+                (device_id, alert_type, cutoff),
+            )
+            return cur.fetchone() is not None
 
     def insert_alert(
         self,

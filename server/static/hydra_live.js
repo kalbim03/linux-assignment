@@ -1,4 +1,6 @@
 let activeDeviceId = document.body.dataset.deviceId || "esp32-drain-01";
+const esc = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const LIVE_DEVICE_META = {
   "esp32-drain-01": { label: "삼척 배수로 #1 (LIVE)", lat: 37.4548, lng: 129.1588 },
   "esp32-drain-02": { label: "삼척 배수로 #2 (LIVE)", lat: 37.4522, lng: 129.1714 },
@@ -8,8 +10,6 @@ function switchActiveDevice(newId) {
   activeDeviceId = newId;
   const sel = document.getElementById("deviceSelect");
   if (sel && sel.value !== newId) sel.value = newId;
-  const meta = document.getElementById("featuredTitleMeta");
-  if (meta) meta.textContent = `${activeDeviceId} · 0.5초 실시간 갱신`;
   selectedTrendId = LIVE_DEVICE_META[newId]?.label || newId;
   fetchDashboard();
 }
@@ -448,23 +448,6 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   liveNode.crit = device?.critical_depth_cm ?? 22;
   updateLiveMapMarkers();
 
-  // 대표 실시간 차트 (OVERVIEW — 존재할 때만 렌더링)
-  const dotCls = liveNode.status === "위험" ? "node-status-danger" : liveNode.status === "주의" ? "node-status-warn" : "node-status-normal";
-  const featM = document.getElementById("overviewFeaturedMetrics");
-  const featC = document.getElementById("overviewFeaturedChart");
-  if (featM) {
-    featM.innerHTML = `
-      <strong>${depthVal !== null ? depthVal.toFixed(2) : "-"} <small>cm</small></strong>
-      <span class="node-status-dot ${dotCls}"></span>
-      <span>${activeDeviceId} · ${statusK}</span>
-      <span>AI 점수: <b style="color:${aiVal >= 65 ? "#ff6475" : "#5ce0b2"}">${aiVal !== null ? aiVal.toFixed(1) : "-"}</b></span>
-      <span>센서 거리: ${latest?.distance_cm ?? "-"} cm</span>
-    `;
-  }
-  if (featC) {
-    featC.innerHTML = buildDualSvgChart(logs, liveNode.warn, liveNode.crit, 620, 228);
-  }
-
   // 동시 관제 카드 (좌측: 노드 #1·#2 수위 | 우측: 선택 노드 AI 이상 평가)
   const n1 = samcheokNodes[0], n2 = samcheokNodes[1];
   const m1 = document.getElementById("cardNode1Metrics");
@@ -527,8 +510,8 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
         <div class="alarm">
           <i class="sev ${a.severity === "CRITICAL" ? "" : "y"}"></i>
           <div>
-            <b>[${a.alert_type}] ${a.message}</b>
-            <small>수위 ${a.water_depth_cm ?? "-"}cm · AI ${a.ai_score ?? "-"}</small>
+            <b>[${esc(a.alert_type)}] ${esc(a.message)}</b>
+            <small>수위 ${esc(a.water_depth_cm ?? "-")}cm · AI ${esc(a.ai_score ?? "-")}</small>
           </div>
           <div class="alarm-right">
             <time>${(a.created_at || "").slice(11, 19)}</time>
@@ -579,12 +562,12 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
     ? alerts
         .map(
           (a) => `<tr>
-            <td>${a.created_at || "-"}</td>
-            <td><b>${a.alert_type}</b></td>
-            <td><span class="pill ${pillClass(a.severity)}">${a.severity}</span></td>
-            <td>${a.message}</td>
-            <td>${a.water_depth_cm ?? "-"} cm / ${a.ai_score ?? "-"}</td>
-            <td>${a.acknowledged ? "확인됨" : `<button class="ack-btn" onclick="ackAlert(${a.id})">확인</button>`}</td>
+            <td>${esc(a.created_at || "-")}</td>
+            <td><b>${esc(a.alert_type)}</b></td>
+            <td><span class="pill ${pillClass(a.severity)}">${esc(a.severity)}</span></td>
+            <td>${esc(a.message)}</td>
+            <td>${esc(a.water_depth_cm ?? "-")} cm / ${esc(a.ai_score ?? "-")}</td>
+            <td>${a.acknowledged ? "확인됨" : `<button class="ack-btn" onclick="ackAlert(${Number(a.id)})">확인</button>`}</td>
           </tr>`
         )
         .join("")
@@ -599,13 +582,13 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
       const d = item.device;
       const lat = item.latest;
       const on = d.mqtt_status === "online";
-      return `<tr style="cursor:pointer" onclick="switchActiveDevice('${d.device_id}')">
-        <td><span class="live-tag">LIVE</span><b>${d.device_id}</b></td>
-        <td>${d.location_name || "-"}</td>
+      return `<tr style="cursor:pointer" onclick="switchActiveDevice('${esc(d.device_id)}')">
+        <td><span class="live-tag">LIVE</span><b>${esc(d.device_id)}</b></td>
+        <td>${esc(d.location_name || "-")}</td>
         <td><span class="pill ${on ? "ok" : "bad"}">${on ? "ONLINE" : "OFFLINE"}</span></td>
-        <td>${lat?.rssi ?? "-"} dBm</td>
-        <td>${lat?.latency_ms ?? "-"} ms</td>
-        <td>${d.last_seen_at || "-"}</td>
+        <td>${esc(lat?.rssi ?? "-")} dBm</td>
+        <td>${esc(lat?.latency_ms ?? "-")} ms</td>
+        <td>${esc(d.last_seen_at || "-")}</td>
       </tr>`;
     })
     .join("");
