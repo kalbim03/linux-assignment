@@ -11,7 +11,7 @@ from urllib.request import urlopen
 from flask import Flask, jsonify, render_template, request
 
 from server.ai_model import DrainageAnomalyDetector
-from server.config import Config, is_test_mode_enabled
+from server.config import Config, is_test_mode_enabled, set_test_mode
 from server.db import Database
 from server.processor import DrainageProcessor, sanitize_device_id
 
@@ -130,6 +130,18 @@ def api_v4_proxy(endpoint: str):
         return jsonify({"available": False, "endpoint": endpoint})
 
 
+@app.route("/api/testmode", methods=["POST"])
+def api_testmode():
+    """웹 실시간 시연 중 실제 ESP32 데이터 충돌을 막기 위한 테스트 모드 토글"""
+    auth_err = _check_api_token()
+    if auth_err is not None:
+        return auth_err
+    body = request.get_json(silent=True) or {}
+    enabled = bool(body.get("enabled", False))
+    state = set_test_mode(enabled)
+    return jsonify(state)
+
+
 @app.route("/api/simulate", methods=["POST"])
 def api_simulate():
     """
@@ -184,7 +196,7 @@ def api_simulate():
         target = max(1.5, prev_depth - 0.5) if prev_depth > 3.0 else random.uniform(1.5, 2.8)
         payload["water_depth_cm"] = round(target + random.uniform(-0.15, 0.15), 2)
 
-    result = processor.process_payload(payload)
+    result = processor.process_payload(payload, skip_spike_filter=True)
     return jsonify({"scenario": scenario, "result": result})
 
 

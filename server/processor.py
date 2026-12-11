@@ -83,7 +83,7 @@ class DrainageProcessor:
             device_id, alert_type, self.alert_cooldown_sec, now=now, severity=severity
         )
 
-    def process_payload(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def process_payload(self, payload: Dict[str, Any], skip_spike_filter: bool = False) -> Dict[str, Any]:
         if not isinstance(payload, dict):
             raise ValueError("payload must be a JSON object")
 
@@ -132,6 +132,7 @@ class DrainageProcessor:
                 rssi=rssi,
                 raw_distance=raw_distance,
                 raw_depth=raw_depth,
+                skip_spike_filter=skip_spike_filter or (data_source == "mock"),
             )
 
     def _process_in_session(
@@ -147,6 +148,7 @@ class DrainageProcessor:
         rssi: Optional[int],
         raw_distance: Optional[float],
         raw_depth: Optional[float],
+        skip_spike_filter: bool = False,
     ) -> Dict[str, Any]:
         device = self.db.ensure_device(device_id)
         self.db.update_device_status(device_id, "online", received_at_str)
@@ -229,18 +231,21 @@ class DrainageProcessor:
         else:
             interval_sec = 5.0
 
-        # 단발성 1초 초음파 스파이크(예: 0 -> 20 -> 0)가 AI 특징과 최근 5초 윈도우를 오염시키지 않도록
-        # 3점 중앙값 필터를 거친 시계열로 AI 특징 추출 및 위험 수위 판정 수행
-        full_series = recent_depths + [water_depth]
-        smoothed_series = _median_filter_depths(full_series)
-        filtered_recent = smoothed_series[:-1]
-        filtered_depth = smoothed_series[-1]
+        # 실제 센서 수신 시: 3점 중앙값 필터 + EMA 스무딩으로 단발 1초 초음파 스파이크 억제
+        # 웹 시연(/api/simulate) 또는 모의 테스트(source=mock): 의도적 시나리오가 즉시 반응하도록 원본 반영
+        if skip_spike_filter:
+            filtered_recent = recent_depths
+            filtered_depth = water_depth
+        else:
+            full_series = recent_depths + [water_depth]
+            smoothed_series = _median_filter_depths(full_series)
+            filtered_recent = smoothed_series[:-1]
+            filtered_depth = smoothed_series[-1]
 
         features = extract_features(filtered_depth, filtered_recent, interval_sec=interval_sec)
         raw_ai_score, _ = self.detector.predict(features)
 
-        # AI 이상 점수 EMA 스무딩(alpha=0.40)으로 그래프 완만화 및 연속성 확보
-        if prev_valid_ai_score is not None:
+        if not skip_spike_filter and prev_valid_ai_score is not None:
             ai_score = round(0.40 * raw_ai_score + 0.60 * prev_valid_ai_score, 2)
         else:
             ai_score = raw_ai_score

@@ -713,17 +713,32 @@ const AUTO_CYCLE_PLAN = [
   "normal", "normal", "normal",
 ];
 
-function toggleAutoStream() {
+async function setWebTestMode(enabled) {
+  try {
+    await fetch("/api/testmode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: Boolean(enabled) }),
+    });
+  } catch (e) {
+    // ignore network error
+  }
+}
+
+async function toggleAutoStream() {
   const btn = document.getElementById("toggleStreamBtn");
   if (streamTimer) {
     clearInterval(streamTimer);
     streamTimer = null;
     btn.textContent = "▶ 실시간 시연";
     btn.classList.remove("live-on");
+    await setWebTestMode(false);
+    fetchDashboard();
     return;
   }
   btn.textContent = "⏹ 시연 중지";
   btn.classList.add("live-on");
+  await setWebTestMode(true);
   const tick = async () => {
     const mode = document.getElementById("streamMode").value;
     const sc = mode === "auto_cycle" ? AUTO_CYCLE_PLAN[cycleStep++ % AUTO_CYCLE_PLAN.length] : mode;
