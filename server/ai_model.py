@@ -68,8 +68,8 @@ def generate_normal_baseline_dataset(n_samples: int = 800, seed: int = 42) -> np
     for i in range(n_samples):
         cycle = i // 60
         phase = i % 60
-        # 정상 강우: 완전 건조(0cm) + 평시 저수위(~2.5cm) + 약한 비(~9.5cm) + 강한 비(~14cm) 완만 상승·배수
-        peak_cm = 14.0 if (cycle % 2 == 1) else 9.5
+        # 정상 강우 (15cm 물통 기준): 완전 건조(0cm) + 평시 저수위(~1.8cm) + 약한 비(~6.5cm) + 강한 비(~9.5cm) 완만 상승·배수
+        peak_cm = 9.5 if (cycle % 2 == 1) else 6.5
         if phase < 14:
             # 완전 건조 / 바닥 상태 (0.0 cm 유지)
             depth = 0.0 if (phase % 3 != 0) else max(0.0, rng.normal(0.15, 0.12))
@@ -80,14 +80,14 @@ def generate_normal_baseline_dataset(n_samples: int = 800, seed: int = 42) -> np
                 history.pop(0)
             continue
         elif phase < 22:
-            # 평상시 저수위 유지 (1.0 ~ 3.2 cm)
-            target = 2.0 + rng.normal(0, 0.22)
+            # 평상시 저수위 유지 (1.0 ~ 2.5 cm)
+            target = 1.8 + rng.normal(0, 0.2)
         elif phase < 38:
-            # 정상 강우 유입 (완만한 상승: ~0.4~0.75 cm/5s)
-            target = min(peak_cm, depth + rng.uniform(0.38, 0.72))
+            # 정상 강우 유입 (완만한 상승: ~0.25~0.50 cm/5s)
+            target = min(peak_cm, depth + rng.uniform(0.25, 0.50))
         else:
             # 정상 배수 (완만한 자연 하강 후 0cm 복귀)
-            target = max(0.0, depth - rng.uniform(0.35, 0.65))
+            target = max(0.0, depth - rng.uniform(0.25, 0.45))
 
         depth = max(0.0, target + rng.normal(0, 0.12))
         feat = extract_features(depth, history, interval_sec=5.0)

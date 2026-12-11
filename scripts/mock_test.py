@@ -100,24 +100,24 @@ def _generate_scenario_steps(args: argparse.Namespace) -> List[Tuple[str, Option
 
     if cmd == "warning":
         count = max(1, args.count)
-        return [("warning", round(random.uniform(15.5, 17.5), 2), "ok") for _ in range(count)]
+        return [("warning", round(random.uniform(10.5, 12.5), 2), "ok") for _ in range(count)]
 
     if cmd == "rapid":
         count = max(1, args.count)
-        # 급상승 패턴: 3cm -> 7.6cm -> 12.4cm -> 17.6cm ...
-        depths = [3.0]
-        cur = 3.0
+        # 급상승 패턴 (15cm 물통): 2.0cm -> 5.4cm -> 9.0cm -> 12.8cm -> 15.6cm
+        depths = [2.0]
+        cur = 2.0
         for _ in range(count - 1):
-            cur = min(26.0, cur + random.uniform(4.2, 5.2))
+            cur = min(16.0, cur + random.uniform(3.2, 4.0))
             depths.append(round(cur, 2))
         if count == 1:
-            depths = [16.5]
+            depths = [11.5]
         return [("rapid_rise", d, "ok") for d in depths]
 
     if cmd == "delay":
         count = max(1, args.count)
-        # 임계값(15cm) 미만이지만 고수위(13.4~13.6cm)에서 배수되지 않고 정체
-        base = 13.5
+        # 주의 임계값(10cm) 미만이지만 고수위(8.9~9.3cm)에서 배수되지 않고 정체
+        base = 9.1
         return [
             ("drainage_delay", round(base + random.uniform(-0.08, 0.08), 2), "ok")
             for _ in range(count)
@@ -125,12 +125,12 @@ def _generate_scenario_steps(args: argparse.Namespace) -> List[Tuple[str, Option
 
     if cmd == "irregular":
         count = max(1, args.count)
-        pattern = [5.0, 13.2, 4.6, 14.1, 5.2, 13.8, 4.9, 14.4]
+        pattern = [3.5, 9.4, 3.0, 9.8, 3.6, 9.2, 3.2, 10.1]
         return [("irregular", pattern[i % len(pattern)], "ok") for i in range(count)]
 
     if cmd == "critical":
         count = max(1, args.count)
-        return [("critical", round(random.uniform(23.2, 25.5), 2), "ok") for _ in range(count)]
+        return [("critical", round(random.uniform(15.2, 16.5), 2), "ok") for _ in range(count)]
 
     if cmd == "error":
         count = max(1, args.count)
@@ -148,18 +148,18 @@ def _generate_scenario_steps(args: argparse.Namespace) -> List[Tuple[str, Option
 
     if cmd == "demo":
         seq: List[Tuple[str, Optional[float], str]] = []
-        for d in [2.5, 2.8, 3.1, 3.0]:
+        for d in [1.8, 2.0, 2.2, 2.1]:
             seq.append(("normal", d, "ok"))
-        for d in [7.4, 12.2, 17.5]:
+        for d in [5.4, 9.0, 12.6]:
             seq.append(("rapid_rise", d, "ok"))
-        for d in [13.5, 13.48, 13.53, 13.49, 13.51, 13.50]:
+        for d in [9.1, 9.08, 9.13, 9.09, 9.11, 9.10]:
             seq.append(("drainage_delay", d, "ok"))
-        for d in [5.2, 13.6, 4.8, 14.2, 5.0]:
+        for d in [3.5, 9.4, 3.1, 9.7, 3.3]:
             seq.append(("irregular", d, "ok"))
-        for d in [23.8, 24.5]:
+        for d in [15.3, 15.8]:
             seq.append(("critical", d, "ok"))
         seq.append(("error:checksum_error", None, "checksum_error"))
-        for d in [4.2, 3.5, 2.9, 2.6]:
+        for d in [3.2, 2.6, 2.1, 1.8]:
             seq.append(("normal", d, "ok"))
         return seq
 
@@ -512,7 +512,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_norm = sub.add_parser("normal", parents=[common], help="정상 저수위·정상 배수 데이터 주입 (NORMAL)")
     p_norm.add_argument("-n", "--count", type=int, default=4, help="전송 건수 (기본: 4)")
 
-    p_warn = sub.add_parser("warning", parents=[common], help="주의 수위(15cm 이상) 도달 모의")
+    p_warn = sub.add_parser("warning", parents=[common], help="주의 수위(10cm 이상) 도달 모의")
     p_warn.add_argument("-n", "--count", type=int, default=2, help="전송 건수 (기본: 2)")
 
     p_rapid = sub.add_parser("rapid", parents=[common], help="급격한 수위 상승 모의 (RAPID_RISE)")
@@ -524,7 +524,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_irreg = sub.add_parser("irregular", parents=[common], help="불규칙한 수위 변동 모의 (IRREGULAR_PATTERN)")
     p_irreg.add_argument("-n", "--count", type=int, default=5, help="전송 건수 (기본: 5)")
 
-    p_crit = sub.add_parser("critical", parents=[common], help="위험 수위(22cm 이상) 초과 모의 (CRITICAL)")
+    p_crit = sub.add_parser("critical", parents=[common], help="위험 수위(15cm 이상) 초과 모의 (CRITICAL)")
     p_crit.add_argument("-n", "--count", type=int, default=2, help="전송 건수 (기본: 2)")
 
     p_err = sub.add_parser("error", parents=[common], help="초음파 센서 오류 모의 (SENSOR_ERROR)")

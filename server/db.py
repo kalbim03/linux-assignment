@@ -3,6 +3,7 @@ MariaDB(라즈베리파이 운영) 및 SQLite(로컬 테스트) 공용 데이터
 """
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+import threading
 from pathlib import Path
 import sqlite3
 from typing import Any, Dict, List, Optional
@@ -22,8 +23,8 @@ CREATE TABLE IF NOT EXISTS devices (
     device_id          TEXT PRIMARY KEY,
     location_name      TEXT NOT NULL,
     sensor_height_cm   REAL NOT NULL DEFAULT 30.0,
-    warning_depth_cm   REAL NOT NULL DEFAULT 15.0,
-    critical_depth_cm  REAL NOT NULL DEFAULT 22.0,
+    warning_depth_cm   REAL NOT NULL DEFAULT 10.0,
+    critical_depth_cm  REAL NOT NULL DEFAULT 15.0,
     mqtt_status        TEXT NOT NULL DEFAULT 'offline',
     last_seen_at       TEXT NULL,
     created_at         TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
@@ -75,7 +76,7 @@ CREATE TABLE IF NOT EXISTS alert_history (
 INSERT OR IGNORE INTO devices (
     device_id, location_name, sensor_height_cm, warning_depth_cm, critical_depth_cm, mqtt_status
 ) VALUES (
-    'esp32-drain-01', '삼척시 도로변 개방형 배수로 실험 모형 #1', 30.0, 15.0, 22.0, 'offline'
+    'esp32-drain-01', '삼척시 도로변 개방형 배수로 실험 모형 #1', 30.0, 10.0, 15.0, 'offline'
 );
 """
 
@@ -83,6 +84,7 @@ INSERT OR IGNORE INTO devices (
 class Database:
     def __init__(self, backend: Optional[str] = None):
         self.backend = (backend or Config.DB_BACKEND).lower()
+        self._local = threading.local()
         if self.backend == "sqlite":
             Path(Config.SQLITE_PATH).parent.mkdir(parents=True, exist_ok=True)
             self._init_sqlite()
@@ -97,30 +99,51 @@ class Database:
             conn.executescript(SQLITE_SCHEMA)
             conn.commit()
 
-    @contextmanager
-    def _connect(self):
+    def _open_raw_connection(self):
         if self.backend == "sqlite":
             conn = sqlite3.connect(Config.SQLITE_PATH, timeout=15)
             conn.row_factory = sqlite3.Row
-            try:
-                yield conn
-            finally:
-                conn.close()
-        else:
-            conn = pymysql.connect(
-                host=Config.DB_HOST,
-                port=Config.DB_PORT,
-                user=Config.DB_USER,
-                password=Config.DB_PASSWORD,
-                database=Config.DB_NAME,
-                charset="utf8mb4",
-                cursorclass=DictCursor,
-                autocommit=False,
-            )
-            try:
-                yield conn
-            finally:
-                conn.close()
+            return conn
+        return pymysql.connect(
+            host=Config.DB_HOST,
+            port=Config.DB_PORT,
+            user=Config.DB_USER,
+            password=Config.DB_PASSWORD,
+            database=Config.DB_NAME,
+            charset="utf8mb4",
+            cursorclass=DictCursor,
+            autocommit=False,
+        )
+
+    @contextmanager
+    def session(self):
+        """한 요청/메시지 처리 단위에서 단일 DB 연결을 재사용"""
+        if getattr(self._local, "conn", None) is not None:
+            yield self._local.conn
+            return
+        conn = self._open_raw_connection()
+        self._local.conn = conn
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            self._local.conn = None
+            conn.close()
+
+    @contextmanager
+    def _connect(self):
+        shared = getattr(self._local, "conn", None)
+        if shared is not None:
+            yield shared
+            return
+        conn = self._open_raw_connection()
+        try:
+            yield conn
+        finally:
+            conn.close()
 
     def _ph(self, sql: str) -> str:
         """MariaDB(%s) / SQLite(?) 플레이스홀더 자동 변환"""
@@ -152,7 +175,7 @@ class Database:
                     "INSERT INTO devices (device_id, location_name, sensor_height_cm, warning_depth_cm, critical_depth_cm, mqtt_status) "
                     "VALUES (%s, %s, %s, %s, %s, %s)"
                 ),
-                (device_id, loc_name, 30.0, 15.0, 22.0, "online"),
+                (device_id, loc_name, 30.0, 10.0, 15.0, "online"),
             )
             conn.commit()
             cur.execute(self._ph("SELECT * FROM devices WHERE device_id = %s"), (device_id,))
@@ -275,6 +298,30 @@ class Database:
             )
             conn.commit()
             return int(cur.lastrowid)
+
+    def has_recent_alert(
+        self,
+        device_id: str,
+        alert_type: str,
+        cooldown_sec: float,
+        now: Optional[datetime] = None,
+    ) -> bool:
+        """멀티 프로세스·재시작 환경에서도 일관된 경고 쿨다운 판단 (DB 기준)"""
+        if cooldown_sec <= 0:
+            return False
+        ref = now or datetime.now()
+        cutoff_str = (ref - timedelta(seconds=cooldown_sec)).strftime("%Y-%m-%d %H:%M:%S")
+        with self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                self._ph(
+                    "SELECT 1 FROM alert_history "
+                    "WHERE device_id = %s AND alert_type = %s AND created_at >= %s "
+                    "LIMIT 1"
+                ),
+                (device_id, alert_type, cutoff_str),
+            )
+            return cur.fetchone() is not None
 
     def get_alerts(self, device_id: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
         with self._connect() as conn:

@@ -248,12 +248,12 @@ function buildDualSvgChart(logs, warnCm, critCm, W, H) {
   const valid = logs.length ? logs : [{ measured_at: "-", water_depth_cm: 0, ai_anomaly_score: 0 }];
   const L = 44, R = 42, T = 18, B = 28;
   const pw = W - L - R, ph = H - T - B;
-  const maxDepth = Math.max(30, critCm + 6);
+  const maxDepth = Math.max(20, critCm + 5);
   const x = (i) => L + (valid.length <= 1 ? pw / 2 : (i / (valid.length - 1)) * pw);
   const yD = (v) => T + ph - (Math.max(0, Math.min(maxDepth, v || 0)) / maxDepth) * ph;
   const yA = (v) => T + ph - (Math.max(0, Math.min(100, v || 0)) / 100) * ph;
 
-  const grid = [0, 10, 20, 30]
+  const grid = [0, 5, 10, 15, 20]
     .map((v) => {
       const yy = yD(v);
       return `<line x1="${L}" y1="${yy}" x2="${W - R}" y2="${yy}" stroke="#1f3a4d"/>
@@ -386,8 +386,8 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
 
   document.getElementById("lastUpdated").textContent = `최종 수신 : ${device?.last_seen_at || "-"}`;
   document.getElementById("noteHeight").textContent = device?.sensor_height_cm ?? 30;
-  document.getElementById("noteWarn").textContent = device?.warning_depth_cm ?? 15;
-  document.getElementById("noteCrit").textContent = device?.critical_depth_cm ?? 22;
+  document.getElementById("noteWarn").textContent = device?.warning_depth_cm ?? 10;
+  document.getElementById("noteCrit").textContent = device?.critical_depth_cm ?? 15;
 
   // KPI 5개
   const depthVal = latest && latest.water_depth_cm !== null ? Number(latest.water_depth_cm) : null;
@@ -436,16 +436,16 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
     node.ai = lat && lat.ai_anomaly_score !== null ? Number(lat.ai_anomaly_score) : 0;
     const st = lat ? statusKor(lat.status_label) : "대기";
     node.status = st === "센서오류" ? "위험" : st;
-    node.warn = dev.warning_depth_cm ?? 15;
-    node.crit = dev.critical_depth_cm ?? 22;
+    node.warn = dev.warning_depth_cm ?? 10;
+    node.crit = dev.critical_depth_cm ?? 15;
   });
 
   const liveNode = samcheokNodes.find((n) => n.deviceId === activeDeviceId) || samcheokNodes[0];
   liveNode.cm = depthVal ?? 0;
   liveNode.ai = aiVal ?? 0;
   liveNode.status = statusK === "센서오류" ? "위험" : statusK;
-  liveNode.warn = device?.warning_depth_cm ?? 15;
-  liveNode.crit = device?.critical_depth_cm ?? 22;
+  liveNode.warn = device?.warning_depth_cm ?? 10;
+  liveNode.crit = device?.critical_depth_cm ?? 15;
   updateLiveMapMarkers();
 
   // 동시 관제 카드 (좌측: 노드 #1·#2 수위 | 우측: 선택 노드 AI 이상 평가)
@@ -454,14 +454,14 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   if (m1) {
     m1.innerHTML = `<strong>${n1.cm.toFixed(1)}<small> cm</small></strong><span class="pill ${pillClass(n1.status)}">${n1.status}</span><span>최근 ${logs1.length}건</span>`;
     document.getElementById("cardNode1Chart").innerHTML = buildSingleAxisSvg(
-      logs1, "water_depth_cm", "#48c8ee", 30, [{ v: 15, c: "#f3bd55" }, { v: 22, c: "#ff6475" }], "cm", 560, 185
+      logs1, "water_depth_cm", "#48c8ee", 20, [{ v: n1.warn || 10, c: "#f3bd55" }, { v: n1.crit || 15, c: "#ff6475" }], "cm", 560, 185
     );
   }
   const m2 = document.getElementById("cardNode2Metrics");
   if (m2) {
     m2.innerHTML = `<strong>${n2.cm.toFixed(1)}<small> cm</small></strong><span class="pill ${pillClass(n2.status)}">${n2.status}</span><span>최근 ${logs2.length}건</span>`;
     document.getElementById("cardNode2Chart").innerHTML = buildSingleAxisSvg(
-      logs2, "water_depth_cm", "#35d6a0", 30, [{ v: 15, c: "#f3bd55" }, { v: 22, c: "#ff6475" }], "cm", 560, 185
+      logs2, "water_depth_cm", "#35d6a0", 20, [{ v: n2.warn || 10, c: "#f3bd55" }, { v: n2.crit || 15, c: "#ff6475" }], "cm", 560, 185
     );
   }
   const mAi = document.getElementById("cardAiMetrics");

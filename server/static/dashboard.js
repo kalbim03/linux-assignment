@@ -21,7 +21,7 @@ function initCharts() {
           pointBackgroundColor: [],
         },
         {
-          label: "주의 임계값 (15cm)",
+          label: "주의 임계값 (10cm)",
           data: [],
           borderColor: "#f59e0b",
           borderDash: [6, 4],
@@ -185,7 +185,7 @@ function renderCharts(logs, device) {
   const pointColors = logs.map((l) =>
     l.ai_is_anomaly ? "#ef4444" : l.threshold_is_anomaly ? "#f59e0b" : "#38bdf8"
   );
-  const warnVal = device?.warning_depth_cm ?? 15.0;
+  const warnVal = device?.warning_depth_cm ?? 10.0;
 
   waterChart.data.labels = labels;
   waterChart.data.datasets[0].data = depths;
@@ -217,6 +217,10 @@ function renderLogsTable(logs) {
   tbody.innerHTML = rows.join("");
 }
 
+function escHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
 function renderAlertsTable(alerts) {
   const tbody = document.getElementById("alertsBody");
   if (!alerts.length) {
@@ -225,15 +229,15 @@ function renderAlertsTable(alerts) {
   }
   tbody.innerHTML = alerts.map((a) => `
     <tr>
-      <td>${(a.created_at || "").slice(5)}</td>
-      <td>${a.alert_type}</td>
-      <td class="sev-${a.severity}">${a.severity}</td>
-      <td>${a.message}</td>
+      <td>${escHtml((a.created_at || "").slice(5))}</td>
+      <td>${escHtml(a.alert_type)}</td>
+      <td class="sev-${escHtml(a.severity)}">${escHtml(a.severity)}</td>
+      <td>${escHtml(a.message)}</td>
       <td>
         ${
           a.acknowledged
             ? '<span class="meta-text">확인됨</span>'
-            : `<button class="btn btn-ack" onclick="ackAlert(${a.id})">확인</button>`
+            : `<button class="btn btn-ack" onclick="ackAlert(${Number(a.id)})">확인</button>`
         }
       </td>
     </tr>

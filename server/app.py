@@ -3,6 +3,7 @@
 Flask REST API 및 관리자 웹 대시보드 서버
 """
 from datetime import datetime
+import hmac
 import json
 import random
 from urllib.error import URLError
@@ -12,7 +13,7 @@ from flask import Flask, jsonify, render_template, request
 from server.ai_model import DrainageAnomalyDetector
 from server.config import Config, is_test_mode_enabled
 from server.db import Database
-from server.processor import DrainageProcessor
+from server.processor import DrainageProcessor, sanitize_device_id
 
 app = Flask(__name__)
 app.config["TEMPLATES_AUTO_RELOAD"] = True
@@ -50,6 +51,17 @@ def _parse_limit(raw_val: str, default: int, max_val: int) -> int:
     except (TypeError, ValueError):
         return default
     return max(1, min(val, max_val))
+
+
+def _check_api_token():
+    """Config.API_TOKEN이 설정된 경우 쓰기 API에 X-API-Token 헤더 검증 강제"""
+    expected = Config.API_TOKEN
+    if not expected:
+        return None
+    provided = request.headers.get("X-API-Token", "")
+    if not provided or not hmac.compare_digest(provided, expected):
+        return jsonify({"error": "unauthorized", "message": "유효한 X-API-Token 헤더가 필요합니다."}), 401
+    return None
 
 
 @app.route("/api/devices")
@@ -94,6 +106,9 @@ def api_alerts():
 
 @app.route("/api/alerts/<int:alert_id>/ack", methods=["POST"])
 def api_ack_alert(alert_id: int):
+    auth_err = _check_api_token()
+    if auth_err is not None:
+        return auth_err
     updated = db.acknowledge_alert(alert_id)
     return jsonify({"acknowledged": updated, "alert_id": alert_id})
 
@@ -121,8 +136,14 @@ def api_simulate():
     하드웨어 미연결 시 웹 대시보드에서 실험 시나리오를 즉시 검증하기 위한 엔드포인트
     scenario: normal | rapid_rise | drainage_delay | irregular | sensor_error
     """
+    auth_err = _check_api_token()
+    if auth_err is not None:
+        return auth_err
     body = request.get_json(silent=True) or {}
-    device_id = body.get("device_id", Config.DEFAULT_DEVICE_ID)
+    try:
+        device_id = sanitize_device_id(body.get("device_id"), default=Config.DEFAULT_DEVICE_ID)
+    except ValueError as exc:
+        return jsonify({"error": "invalid_device_id", "message": str(exc)}), 400
     scenario = body.get("scenario", "normal")
 
     recent = db.get_recent_logs(device_id, limit=1)
@@ -147,20 +168,20 @@ def api_simulate():
         payload["distance_cm"] = None
         payload["water_depth_cm"] = None
     elif scenario == "rapid_rise":
-        new_depth = min(26.0, max(prev_depth + random.uniform(3.2, 5.0), 14.5))
+        new_depth = min(16.0, max(prev_depth + random.uniform(2.4, 3.8), 9.5))
         payload["water_depth_cm"] = round(new_depth, 2)
     elif scenario == "drainage_delay":
-        # 높은 수위(12~14cm: 임계값 15cm 미만이지만 배수되지 않고 정체)
-        new_depth = round(random.uniform(12.2, 13.8), 2)
+        # 높은 수위(8.5~9.7cm: 주의 임계값 10cm 미만이지만 배수되지 않고 정체)
+        new_depth = round(random.uniform(8.5, 9.7), 2)
         payload["water_depth_cm"] = new_depth
     elif scenario == "irregular":
-        jump = random.choice([-4.5, 4.8, -3.8, 5.2])
-        new_depth = max(1.5, min(20.0, prev_depth + jump))
+        jump = random.choice([-3.2, 3.6, -2.8, 3.9])
+        new_depth = max(1.0, min(14.0, prev_depth + jump))
         payload["water_depth_cm"] = round(new_depth, 2)
     else:
         # normal
-        target = max(2.0, prev_depth - 0.5) if prev_depth > 4.0 else random.uniform(2.2, 3.6)
-        payload["water_depth_cm"] = round(target + random.uniform(-0.2, 0.2), 2)
+        target = max(1.5, prev_depth - 0.5) if prev_depth > 3.0 else random.uniform(1.5, 2.8)
+        payload["water_depth_cm"] = round(target + random.uniform(-0.15, 0.15), 2)
 
     result = processor.process_payload(payload)
     return jsonify({"scenario": scenario, "result": result})

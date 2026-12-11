@@ -2,38 +2,43 @@
 센서 데이터 수신 -> 전처리 -> Isolation Forest 추론 -> DSS 점검 판단 -> DB 저장 및 경고 생성
 """
 from datetime import datetime
+import math
 import re
+import time
 from typing import Any, Dict, Optional
 
 from server.ai_model import DrainageAnomalyDetector, extract_features
 from server.db import Database
 
 ALLOWED_SENSOR_STATUS = {"ok", "timeout", "out_of_range", "checksum_error"}
-DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+DEVICE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 def sanitize_device_id(raw: Any, default: str = "esp32-drain-01") -> str:
-    val = str(raw or "").strip()
-    return val if DEVICE_ID_RE.match(val) else default
+    """device_id 화이트리스트 정규식 검증 (Stored XSS 및 비정상 키 방지)"""
+    candidate = str(raw or default).strip()
+    if not DEVICE_ID_PATTERN.match(candidate):
+        raise ValueError(f"유효하지 않은 device_id: {candidate[:32]!r}")
+    return candidate
 
 
-def _safe_float(val: Any) -> Optional[float]:
-    if val is None or val == "":
+def _parse_optional_float(val: Any) -> Optional[float]:
+    if val is None or val == "" or isinstance(val, bool):
         return None
     try:
-        f = float(val)
-        return f if (f == f and abs(f) != float("inf")) else None
+        num = float(val)
     except (TypeError, ValueError):
         return None
+    return num if math.isfinite(num) else None
 
 
-def _safe_int(val: Any, default: Optional[int] = None) -> Optional[int]:
-    if val is None or val == "":
-        return default
+def _parse_optional_int(val: Any) -> Optional[int]:
+    if val is None or val == "" or isinstance(val, bool):
+        return None
     try:
-        return int(float(val))
+        return int(val)
     except (TypeError, ValueError):
-        return default
+        return None
 
 
 class DrainageProcessor:
@@ -46,48 +51,76 @@ class DrainageProcessor:
         self.db = db
         self.detector = detector
         self.alert_cooldown_sec = alert_cooldown_sec
-        self._last_alert_at: Dict[tuple, datetime] = {}
 
     def _should_emit_alert(self, device_id: str, alert_type: str, now: datetime) -> bool:
-        """동일 장치·동일 유형 경고가 쿨다운(기본 15초) 이내 반복 적재되는 도배 방지 (프로세스 간 DB 공유)"""
+        """DB 기준 쿨다운 판단: 멀티 프로세스·재시작 환경에서도 동일 유형 경고 도배 방지"""
         if self.alert_cooldown_sec <= 0:
             return True
-        key = (device_id, alert_type)
-        prev = self._last_alert_at.get(key)
-        if prev is not None and (now - prev).total_seconds() < self.alert_cooldown_sec:
-            return False
-        if self.db.has_recent_alert(device_id, alert_type, self.alert_cooldown_sec):
-            self._last_alert_at[key] = now
-            return False
-        self._last_alert_at[key] = now
-        return True
+        return not self.db.has_recent_alert(device_id, alert_type, self.alert_cooldown_sec, now=now)
 
     def process_payload(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(payload, dict):
             raise ValueError("payload must be a JSON object")
 
         device_id = sanitize_device_id(payload.get("device_id"))
-        device = self.db.ensure_device(device_id)
-
         now = datetime.now()
+        now_ms = int(time.time() * 1000)
         received_at_str = now.strftime("%Y-%m-%d %H:%M:%S")
         measured_at_str = str(payload.get("measured_at") or received_at_str)
 
         latency_ms = 0
-        try:
-            measured_dt = datetime.strptime(measured_at_str, "%Y-%m-%d %H:%M:%S")
-            latency_ms = max(0, int((now - measured_dt).total_seconds() * 1000))
-        except ValueError:
-            measured_at_str = received_at_str
+        raw_ts_ms = _parse_optional_int(payload.get("measured_ts_ms"))
+        if raw_ts_ms is not None and raw_ts_ms > 1_000_000_000_000:
+            latency_ms = max(0, min(3_600_000, now_ms - raw_ts_ms))
+            try:
+                datetime.strptime(measured_at_str, "%Y-%m-%d %H:%M:%S")
+            except ValueError:
+                measured_at_str = received_at_str
+        else:
+            try:
+                measured_dt = datetime.strptime(measured_at_str, "%Y-%m-%d %H:%M:%S")
+                latency_ms = max(0, int((now - measured_dt).total_seconds() * 1000))
+            except ValueError:
+                measured_at_str = received_at_str
 
-        seq_no = _safe_int(payload.get("seq_no"), default=int(now.timestamp()))
+        seq_no = _parse_optional_int(payload.get("seq_no"))
+        if seq_no is None:
+            seq_no = int(now.timestamp())
+
         raw_status = str(payload.get("sensor_status") or "ok").strip()
         sensor_status = raw_status if raw_status in ALLOWED_SENSOR_STATUS else "invalid"
-        rssi = _safe_int(payload.get("rssi"), default=None)
+        rssi = _parse_optional_int(payload.get("rssi"))
+        raw_distance = _parse_optional_float(payload.get("distance_cm"))
+        raw_depth = _parse_optional_float(payload.get("water_depth_cm"))
 
-        raw_distance = _safe_float(payload.get("distance_cm"))
-        raw_depth = _safe_float(payload.get("water_depth_cm"))
+        with self.db.session():
+            return self._process_in_session(
+                device_id=device_id,
+                now=now,
+                received_at_str=received_at_str,
+                measured_at_str=measured_at_str,
+                latency_ms=latency_ms,
+                seq_no=seq_no,
+                sensor_status=sensor_status,
+                rssi=rssi,
+                raw_distance=raw_distance,
+                raw_depth=raw_depth,
+            )
 
+    def _process_in_session(
+        self,
+        device_id: str,
+        now: datetime,
+        received_at_str: str,
+        measured_at_str: str,
+        latency_ms: int,
+        seq_no: int,
+        sensor_status: str,
+        rssi: Optional[int],
+        raw_distance: Optional[float],
+        raw_depth: Optional[float],
+    ) -> Dict[str, Any]:
+        device = self.db.ensure_device(device_id)
         self.db.update_device_status(device_id, "online", received_at_str)
 
         # 1. 센서 오류 처리 (AI 탐지 성과로 부풀려지지 않도록 ai_is_anomaly=0으로 분리)
@@ -134,7 +167,7 @@ class DrainageProcessor:
             distance_cm = raw_distance
             water_depth = round(max(0.0, sensor_height_cm - distance_cm), 2)
         else:
-            water_depth = raw_depth
+            water_depth = round(max(0.0, raw_depth), 2)  # type: ignore[arg-type]
             distance_cm = round(max(0.0, sensor_height_cm - water_depth), 2)
 
         recent_logs = self.db.get_recent_logs(device_id, limit=8)
@@ -166,8 +199,8 @@ class DrainageProcessor:
         features = extract_features(water_depth, recent_depths, interval_sec=interval_sec)
         ai_score, ai_is_anomaly = self.detector.predict(features)
 
-        warning_depth = float(device.get("warning_depth_cm", 15.0))
-        critical_depth = float(device.get("critical_depth_cm", 22.0))
+        warning_depth = float(device.get("warning_depth_cm", 10.0))
+        critical_depth = float(device.get("critical_depth_cm", 15.0))
         threshold_is_anomaly = 1 if water_depth >= warning_depth else 0
 
         # 3. DSS 의사결정 로직 (배수 이상 원인 유형 분류 및 점검 필요성 판정)
@@ -185,13 +218,13 @@ class DrainageProcessor:
             status_label = "ANOMALY"
             inspection_needed = 1
             severity = "CRITICAL" if ai_score >= 80.0 else "WARNING"
-            if features["rate_cm_per_min"] >= 15.0 and features["delta_depth_cm"] >= 1.5:
+            if features["rate_cm_per_min"] >= 12.0 and features["delta_depth_cm"] >= 1.2:
                 alert_type = "RAPID_RISE"
                 reason = f"수위 급상승 감지 (+{features['rate_cm_per_min']:.1f} cm/min, AI 점수 {ai_score})"
-            elif features["rolling_std_cm"] >= 2.2:
+            elif features["rolling_std_cm"] >= 1.6:
                 alert_type = "IRREGULAR_PATTERN"
                 reason = f"불규칙한 수위 변동 감지 (표준편차 {features['rolling_std_cm']:.2f}cm, AI 점수 {ai_score})"
-            elif water_depth >= 8.0 and abs(features["rate_cm_per_min"]) < 1.5:
+            elif water_depth >= 6.0 and abs(features["rate_cm_per_min"]) < 1.5:
                 alert_type = "DRAINAGE_DELAY"
                 reason = f"배수 지연/고수위 정체 의심 (수위 {water_depth:.1f}cm 유지, AI 점수 {ai_score})"
             else:
