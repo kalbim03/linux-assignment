@@ -76,6 +76,26 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
 .statusbox{display:inline-block;background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;border-radius:4px;padding:5px 10px;font-size:11px;font-weight:700}
 .statusbox.warn{background:#fffbeb;border-color:#fde68a;color:#b45309}
 .statusbox.bad{background:#fef2f2;border-color:#fecaca;color:#b91c1c}
+.stat.dss-stat{display:flex;flex-direction:column;gap:5px;transition:box-shadow .25s,border-color .25s,background .25s}
+.stat.dss-stat label{margin-bottom:0}
+.stat.dss-stat .dss-full-badge{flex:1;width:100%;min-height:38px;display:flex;align-items:center;justify-content:center;border-radius:6px;font-size:15px;font-weight:800;letter-spacing:.3px;padding:8px 10px;background:#dcfce7;border:2px solid #22c55e;color:#15803d;transition:all .2s}
+.stat.dss-stat .sub{margin-top:0;text-align:center}
+@keyframes dssNeonBad{
+  0%,100%{box-shadow:0 0 8px rgba(239,68,68,.55),0 0 18px rgba(239,68,68,.35),inset 0 0 8px rgba(255,255,255,.25);filter:brightness(1)}
+  50%{box-shadow:0 0 16px rgba(239,68,68,.95),0 0 32px rgba(255,45,85,.75),inset 0 0 14px rgba(255,255,255,.45);filter:brightness(1.12)}
+}
+@keyframes dssNeonWarn{
+  0%,100%{box-shadow:0 0 8px rgba(245,158,11,.5),0 0 16px rgba(245,158,11,.3)}
+  50%{box-shadow:0 0 16px rgba(245,158,11,.95),0 0 28px rgba(251,191,36,.75)}
+}
+.stat.dss-stat.dss-neon-bad{background:#fff5f5;border-color:#ef4444;animation:dssNeonBad 1.1s ease-in-out infinite}
+.stat.dss-stat.dss-neon-bad:after{background:#ef4444;width:100%;height:3px;opacity:1}
+.stat.dss-stat.dss-neon-bad .dss-full-badge{background:linear-gradient(135deg,#ef4444,#dc2626);border-color:#ff8a8a;color:#ffffff;text-shadow:0 0 10px rgba(255,255,255,.85);animation:dssNeonBad 1.1s ease-in-out infinite}
+.stat.dss-stat.dss-neon-bad .sub{color:#b91c1c;font-weight:700}
+.stat.dss-stat.dss-neon-warn{background:#fffbeb;border-color:#f59e0b;animation:dssNeonWarn 1.3s ease-in-out infinite}
+.stat.dss-stat.dss-neon-warn:after{background:#f59e0b;width:100%;height:3px;opacity:1}
+.stat.dss-stat.dss-neon-warn .dss-full-badge{background:linear-gradient(135deg,#f59e0b,#d97706);border-color:#fde047;color:#ffffff;text-shadow:0 0 8px rgba(255,255,255,.75);animation:dssNeonWarn 1.3s ease-in-out infinite}
+.stat.dss-stat.dss-neon-warn .sub{color:#b45309;font-weight:700}
 
 .summary-4col{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:13px}
 .dual-kpi-row{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
@@ -298,9 +318,9 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
           <strong id="kpiAiScore">-</strong><em>/ 100</em>
           <span class="sub" id="kpiAiComp">AI 탐지 0건 / 임계값 0건</span>
         </div>
-        <div class="stat">
+        <div id="kpiDssCard" class="stat dss-stat">
           <label>배수로 점검 필요성 (DSS)</label>
-          <div id="kpiDssBadge" class="statusbox">정상 운영</div>
+          <div id="kpiDssBadge" class="dss-full-badge">● 정상 운영</div>
           <span class="sub" id="kpiDssSub">특이 배수 이상 징후 없음</span>
         </div>
         <div class="stat">

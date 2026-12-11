@@ -424,15 +424,32 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   aiEl.style.color = aiVal !== null && aiVal >= 65 ? "#dc2626" : "#0f172a";
   document.getElementById("kpiAiComp").textContent = `AI 탐지 ${stats?.ai_anomalies || 0}건 / 임계값 ${stats?.threshold_anomalies || 0}건`;
 
+  const dssCard = document.getElementById("kpiDssCard");
   const dssBadge = document.getElementById("kpiDssBadge");
   const dssSub = document.getElementById("kpiDssSub");
-  if (latest?.inspection_needed) {
-    dssBadge.textContent = "⚠ 현장 점검 필요";
-    dssBadge.className = `statusbox ${statusLabel === "WARNING" ? "warn" : "bad"}`;
-    dssSub.textContent = statusLabel === "SENSOR_ERROR" ? "초음파 센서 연결·전원 점검" : "비정상 수위/배수 패턴 감지";
+  const activeAlerts = [
+    { tag: "#1", lat: dev1Lat },
+    { tag: "#2", lat: dev2Lat },
+  ].filter((x) => x.lat && (x.lat.inspection_needed || ["ANOMALY", "WARNING", "SENSOR_ERROR"].includes(x.lat.status_label)));
+  const hasCritical =
+    activeAlerts.some((x) => ["ANOMALY", "SENSOR_ERROR"].includes(x.lat.status_label)) ||
+    (latest?.inspection_needed && statusLabel !== "WARNING");
+  const hasWarn = !hasCritical && (activeAlerts.length > 0 || latest?.inspection_needed);
+
+  if (hasCritical || hasWarn) {
+    const tags = activeAlerts.map((x) => x.tag).join("·");
+    const isSensorErr = activeAlerts.some((x) => x.lat.status_label === "SENSOR_ERROR") || statusLabel === "SENSOR_ERROR";
+    dssBadge.textContent = hasCritical ? `⚠ 현장 점검 필요${tags ? ` (${tags})` : ""}` : `⚠ 주의 관찰 필요${tags ? ` (${tags})` : ""}`;
+    dssBadge.className = "dss-full-badge";
+    if (dssCard) {
+      dssCard.classList.remove("dss-neon-bad", "dss-neon-warn");
+      dssCard.classList.add(hasCritical ? "dss-neon-bad" : "dss-neon-warn");
+    }
+    dssSub.textContent = isSensorErr ? "초음파 센서 연결·전원 점검 요망" : "비정상 수위/배수 패턴 감지 — 즉시 확인";
   } else {
     dssBadge.textContent = "● 정상 운영";
-    dssBadge.className = "statusbox";
+    dssBadge.className = "dss-full-badge";
+    if (dssCard) dssCard.classList.remove("dss-neon-bad", "dss-neon-warn");
     dssSub.textContent = "특이 배수 이상 징후 없음";
   }
 
