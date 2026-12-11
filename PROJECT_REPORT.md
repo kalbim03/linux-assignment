@@ -7,11 +7,12 @@
 | 항목 | 내용 |
 |---|---|
 | **프로젝트명** | 삼척시 도로변 개방형 배수로 수위·배수 이상 감지 의사결정지원시스템 (Samcheok Drainage DSS / HYDRA) |
-| **한 줄 요약** | 초음파 센서 노드 2대(`#1`, `#2`)로 배수로 물 높이를 1초마다 재고, AI(`Isolation Forest` + 조원 `DB·AI v4 Fusion`)가 배수로 막힘·급상승·출렁임을 먼저 알아채서 HYDRA 실시간 웹 관제 화면으로 알려주는 시스템 |
+| **한 줄 요약** | 초음파 센서 노드 2대(`배수로 1`, `배수로 2`)로 15cm 물통 수위를 1초마다 측정하고, **시계열 AI(`Isolation Forest` + `DB·AI v4 Fusion`)**와 **Google Coral Edge TPU 비전 AI(객체·이물질 감지)**를 결합해 HYDRA 실시간 관제 대시보드와 현장 카메라 팝업으로 알려주는 멀티모달 IoT·AI 시스템 |
 | **로컬 경로** | `C:\Users\doogu\.gemini\antigravity\scratch\samcheok-drainage-dss` |
-| **Raspberry Pi 경로** | `/home/pi/samcheok-drainage-dss` (호스트명: `ledpi`) |
+| **Raspberry Pi 경로** | `/home/pi/samcheok-drainage-dss` (호스트명: `ledpi.local`) |
+| **Coral 보드 경로** | `/home/mendel/coral-camera` (호스트명: `wishful-yarn.local:8090`) |
 | **GitHub 저장소** | https://github.com/kalbim03/linux-assignment |
-| **최신 업데이트** | 2026-12-11 (듀얼 ESP32 관제, HYDRA UI, v4 Fusion 연동, 코드 리뷰 보안·안정성 수정 반영) |
+| **최신 업데이트** | 2026-12-12 (물통 15cm 기준 10/15cm 재보정, 배수로별 영점 조절, Coral Edge TPU 객체·이물질 감지 팝업, `배수로 1/2` UI 통일, 19+17 단위 테스트 통과) |
 
 ---
 
@@ -37,13 +38,15 @@
 
 ```mermaid
 flowchart LR
-    A["1. 눈: ESP32 #1 & #2<br/>+ HC-SR04P (3.3V)<br/>1초마다 초음파 수위 측정<br/>(secrets.h · 512B 버퍼 · ms 시각)"]
-    B["2. 우체국: Mosquitto<br/>(MQTT 브로커 :1883)<br/>QoS 1 중계 · LWT 단절 감지<br/>인증/ACL 옵션 지원"]
-    C["3. 두뇌: Collector + AI<br/>예외 격리 · 입력 검증<br/>5종 특징 → Isolation Forest<br/>+ DB·AI v4 Fusion (:8088)"]
-    D["4. 기록장: MariaDB<br/>단일 세션 연결 재사용<br/>DB 기준 15초 경고 쿨다운<br/>(PC 테스트 시 SQLite)"]
-    E["5. 상황실: HYDRA 웹 UI<br/>(Flask + Gunicorn :5000)<br/>#1·#2 동시 그래프 · 0.5초 갱신<br/>XSS 방어 · API 토큰 보호"]
+    A["1. 눈: ESP32 배수로 1·2<br/>+ HC-SR04P (3.3V)<br/>물통 15cm + 지지대 15cm (30cm)<br/>1초 주기 측정 · 영점 조절 지원"]
+    B["2. 우체국: Mosquitto<br/>(MQTT 브로커 :1883)<br/>QoS 1 중계 · LWT 단절 감지"]
+    C["3. 두뇌: Collector + AI<br/>3점 중앙값 스파이크 필터<br/>Isolation Forest + v4 Fusion (:8088)<br/>주의 10cm / 위험 15cm"]
+    D["4. 기록장: MariaDB (:3307)<br/>data_source(live/mock) 분리<br/>WARNING→CRITICAL 즉시 상향 경고"]
+    E["5. 상황실: HYDRA 웹 UI<br/>(Flask + Gunicorn :5000)<br/>배수로 1·2 이중축 그래프 · 영점 조절<br/>경고 클릭 시 Coral 카메라 팝업"]
+    F["6. 비전 AI: Coral Dev Board<br/>(Edge TPU 4 TOPS :8090)<br/>SSD MobileNet(~25ms) 객체 탐지<br/>+ 빈 배수로 기준 이물질(DEBRIS) 감지"]
 
     A -->|"Wi-Fi / MQTT"| B --> C --> D --> E
+    F -->|"MJPEG + Edge TPU HUD"| E
 ```
 
 ### 꼭 알아두면 발표가 쉬워지는 핵심 용어 사전
@@ -56,6 +59,8 @@ flowchart LR
 | **mDNS (`ledpi.local`)** | 전화번호 대신 이름으로 전화 걸기 | 핫스팟/공유기 IP가 바뀌어도 `ledpi.local` 호스트명으로 자동 접속 |
 | **Isolation Forest** | 정상 패턴을 외워두는 AI 감시관 | 정상 배수 모습에서 벗어난 패턴에 0~100점 이상 점수를 매김 (65점 이상 이상) |
 | **DB·AI v4 Fusion** | 조원 통합 AI 분석 모듈 (`:8088`) | 다중 모델(A/B/C) 결과를 융합(Fusion)해 Flask 프록시(`/api/v4/*`)로 대시보드에 표시 |
+| **Coral Dev Board (Edge TPU)** | AI 전용 가속 칩(4 TOPS) 탑재 비전 보드 | `wishful-yarn.local:8090`에서 SSD MobileNet 객체 탐지(~25ms) + 빈 배수로 기준 소형 이물질(`DEBRIS`) 감지 후 팝업 송출 |
+| **영점 조절 (`calibrate`)** | 저울의 '용기(Tare)' 버튼 | 빈 물통 실측 거리 3회 중앙값을 DB 기준 높이로 저장해 오차를 즉시 `0.0cm`로 보정 |
 | **MariaDB / SQLite** | 데이터를 표로 저장하는 창고 | 라즈베리파이에서는 `MariaDB`, PC 테스트 시에는 가벼운 `SQLite` 자동 전환 |
 | **systemd / UFW** | 리눅스 자동 관리자 / 보안 문지기 | 재부팅·장애 시 5초 만에 자동 복구(`NoNewPrivileges=true`), 필요한 포트만 허용 |
 

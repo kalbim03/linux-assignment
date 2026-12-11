@@ -6,11 +6,13 @@
 P3L 기반 Linux OS(Ubuntu) IoT·AI 통합 시스템 프로젝트 소프트웨어 프로토타입입니다.
 
 ```text
-[HC-SR04P 초음파 센서] ─GPIO(3.3V)─▶ [ESP32] ─Wi-Fi/MQTT─▶ [Raspberry Pi 4 (Ubuntu Linux)]
-                                                               ├─ Mosquitto (MQTT Broker)
-                                                               ├─ mqtt_collector.py (전처리 + Isolation Forest)
-                                                               ├─ MariaDB (측정/AI/경고 이력 저장)
-                                                               └─ Flask + Chart.js (관리자 웹 대시보드)
+[HC-SR04P 초음파 센서 x2] ─GPIO(3.3V)─▶ [ESP32 x2] ─Wi-Fi/MQTT─▶ [Raspberry Pi 4 (Ubuntu Linux)]
+                                                                   ├─ Mosquitto (MQTT Broker :1883)
+                                                                   ├─ mqtt_collector.py (3점 중앙값 + Isolation Forest + DSS)
+                                                                   ├─ MariaDB 11.8 (:3307, 측정/AI/경고/실측-모의 분리 저장)
+                                                                   ├─ DB·AI v4 Fusion (:8088, A/B/C 다중 모델 융합)
+                                                                   └─ Flask + HYDRA UI (:5000, 배수로 1/2 통합 관제 + 영점 조절)
+[USB 웹캠] ──▶ [Google Coral Dev Board (Edge TPU 4 TOPS :8090)] ──▶ [실시간 객체 탐지(~25ms) + 소형 이물질(DEBRIS) 감지 팝업]
 ```
 
 ---
@@ -20,8 +22,11 @@ P3L 기반 Linux OS(Ubuntu) IoT·AI 통합 시스템 프로젝트 소프트웨�
 ```text
 linux-assignment/
 ├── PROJECT_REPORT.md                    # 조원용 동작 원리·제작 과정·발표 가이드
+├── coral/
+│   ├── camera_node.py                   # Google Coral Edge TPU 객체 탐지 + 이물질(DEBRIS) 감지 MJPEG 서버 (:8090)
+│   └── coral-camera.service             # Coral 보드 카메라·TPU 데몬 systemd 유닛
 ├── db/
-│   └── schema.sql                       # MariaDB 테이블 및 인덱스 스키마
+│   └── schema.sql                       # MariaDB 테이블 및 인덱스 스키마 (10/15cm 기준, data_source 실측 보호)
 ├── deploy/
 │   ├── dss-sim                          # 리눅스 CLI 모의 테스트 래퍼 (/usr/local/bin/dss-sim)
 │   ├── setup_ubuntu.sh                  # Raspberry Pi Ubuntu 원클릭 환경 구축 스크립트
@@ -110,20 +115,20 @@ python -m server.app
 
 | 명령어 | 재현되는 상황 | 기대 결과 / 경고 유형 |
 |---|---|---|
-| `dss-sim normal` | 정상 저수위/배수 유지 (2.4~3.3cm) | `NORMAL` |
+| `dss-sim normal` | 정상 저수위/배수 유지 (1.5~2.8cm) | `NORMAL` |
 | `dss-sim rapid` | 급격한 수위 상승 | `ANOMALY` (`RAPID_RISE`) |
-| `dss-sim delay` | 임계값 미만 고수위(13.5cm) 정체 | `ANOMALY` (`DRAINAGE_DELAY`, AI 단독 탐지) |
+| `dss-sim delay` | 주의 임계값 미만 고수위(9.1cm) 정체 | `ANOMALY` (`DRAINAGE_DELAY`, AI 단독 탐지) |
 | `dss-sim irregular` | 불규칙한 수위 출렁임 | `ANOMALY` (`IRREGULAR_PATTERN`) |
-| `dss-sim warning` | 주의 수위(15cm 이상) 도달 | `WARNING` / `ANOMALY` |
-| `dss-sim critical` | 위험 수위(22cm 이상) 초과 | `ANOMALY` (`CRITICAL` / `THRESHOLD`) |
+| `dss-sim warning` | 주의 수위(기본 10cm 이상, 장치 DB 기준 자동 연동) | `WARNING` / `ANOMALY` |
+| `dss-sim critical` | 위험 수위(기본 15cm 이상, 장치 DB 기준 자동 연동) | `ANOMALY` (`CRITICAL` / `THRESHOLD`) |
 | `dss-sim error` | 초음파 센서 오류 (`--type checksum_error\|out_of_range\|timeout`) | `SENSOR_ERROR` (`CRITICAL`) |
 | `dss-sim offline` / `online` | ESP32 통신 끊김(LWT) / 복구 | `MQTT_OFFLINE` 경고 / `online` 복구 |
-| `dss-sim depth 18.5` | 원하는 수위(cm) 직접 주입 (`depth 3 8 14 23` 다건 가능) | 지정 수위 즉시 반영 |
-| `dss-sim ramp 2 22 --steps 6` | 시작→목표 수위 단계별 변화 (물 채우기/빼기 모의) | 단계별 수위 변화 반영 |
-| `dss-sim demo` | 전체 시나리오 순차 자동 실행 | 전 항목 일괄 검증 |
-| `dss-sim status` | 현재 장치 상태, 최근 로그 5건, 최근 경고 5건 조회 | 터미널 상태 리포트 |
-| `dss-sim testmode on` / `off` / `status` | ESP32 전원을 끄지 않고 실제 센서 수신 차단/재개 | `ON` 시 `dss-sim` 데이터만 대시보드 반영 |
-| `dss-sim reset --yes` | 테스트 로그/경고 데이터 초기화 | DB 초기화 |
+| `dss-sim depth 12.5` | 원하는 수위(cm) 직접 주입 (`depth 2 6 11 16` 다건 가능) | 지정 수위 즉시 반영 |
+| `dss-sim ramp 2 16 --steps 6` | 시작→목표 수위 단계별 변화 (물 채우기/빼기 모의) | 단계별 수위 변화 반영 |
+| `dss-sim demo -d all` | 배수로 1·2 전체 시나리오 순차 자동 실행 (`-d 1`, `-d 2`, `-d all`) | 전 항목 일괄 검증 |
+| `dss-sim status -d all` | 배수로 1·2 현재 상태, 최근 로그 5건, 최근 경고 5건 조회 | 터미널 상태 리포트 |
+| `dss-sim testmode on` / `off` / `status` | ESP32 전원을 끄지 않고 실제 센서 수신 차단/재개 (30분 TTL) | `ON` 시 `dss-sim` 데이터만 대시보드 반영 |
+| `dss-sim reset --yes` | 모의 테스트(`data_source='mock'`) 로그/경고만 초기화 | 실측(`live`) 기록 보호 |
 
 ```bash
 # Ubuntu(Raspberry Pi)에서 ESP32가 켜진 상태 그대로 모의 테스트
@@ -149,6 +154,6 @@ python -m scripts.mock_test depth 13.5 13.5 13.5 13.5 13.5 13.5 --mode direct
 | 센서 및 ESP32 구현 | 10점 | `esp32/drainage_sensor/drainage_sensor.ino` (HC-SR04P 3.3V Trig/Echo, 5샘플 중앙값 필터) |
 | MQTT 통신 구현 | 10점 | `deploy/mosquitto/drainage.conf`, `server/mqtt_collector.py`, LWT(`online`/`offline`), 자동 재연결 |
 | 데이터베이스 구현 | 10점 | `db/schema.sql`, `server/db.py` (3개 정규화 테이블, 중복 방지 UNIQUE 제약) |
-| AI 데이터 처리 | 10점 | `server/ai_model.py`, `scripts/evaluate_ai.py` (5종 특징 + Isolation Forest vs 임계값 비교) |
-| Flask 및 웹 구현 | 10점 | `server/app.py`, `server/templates/index.html`, Chart.js 실시간 그래프 & 경고 관리 |
-| 시스템 통합 및 검증 | 10점 | `scripts/simulate_esp32.py`, `/api/simulate`, 지연시간 및 시퀀스 추적 |
+| AI 데이터 처리 | 10점 | `server/ai_model.py`, `drainage-dbai-v4/`, `coral/camera_node.py` (시계열 Isolation Forest + v4 Fusion + **Coral Edge TPU 비전 객체·이물질 감지**) |
+| Flask 및 웹 구현 | 10점 | `server/app.py`, `server/templates/index.html`, `hydra_live.js` (배수로 1/2 이중축 그래프, 영점 조절, Coral 경고 팝업 카메라) |
+| 시스템 통합 및 검증 | 10점 | `tests/test_core.py` (19/19 통과), `drainage-dbai-v4/tests/test_live.py` (17/17 통과), `deploy/verify_ubuntu.sh` |

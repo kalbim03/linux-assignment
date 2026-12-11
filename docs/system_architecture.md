@@ -1,7 +1,7 @@
 # 전체 시스템 설계도 (System Architecture)
 
 - **프로젝트명**: 삼척시 도로변 개방형 배수로 수위·배수 이상 감지 DSS (`samcheok-drainage-dss`)
-- **운영 구조**: `HC-SR04P 센서(2대) → ESP32(2대 · MQTT/mDNS) → Raspberry Pi 4(Ubuntu · Mosquitto · MariaDB · Isolation Forest + DB·AI v4 Fusion · Flask) → HYDRA 관제 웹 대시보드`
+- **운영 구조**: `HC-SR04P 센서(2대) → ESP32(2대 · MQTT/mDNS) → Raspberry Pi 4(Ubuntu · Mosquitto · MariaDB 11.8 · Isolation Forest + DB·AI v4 Fusion · Flask) + Google Coral Dev Board(Edge TPU 4 TOPS 비전 AI · MJPEG :8090) → HYDRA 관제 웹 대시보드`
 - **관련 문서**: [DB ERD 명세서](./erd.md) · [P3L 평가기준 보고서](./evaluation_criteria_report.md) · [현장 배포 체크리스트](./field_deployment_checklist.md)
 
 ---
@@ -124,15 +124,15 @@ flowchart LR
     RAW["수신 수위 데이터<br/>(water_depth_cm)"] --> CHK{"sensor_status == ok?"}
     CHK -- "No" --> ERR["SENSOR_ERROR<br/>(CRITICAL 경고 + 점검 필요)"]
     CHK -- "Yes" --> FEAT["5종 특징 추출 (extract_features)<br/>1. 현재 수위 (water_depth_cm)<br/>2. 상승·하강 속도 (rate_cm_per_min)<br/>3. 최근 평균 (rolling_mean_cm)<br/>4. 변동성 (rolling_std_cm)<br/>5. 배수 편차 (drainage_deviation)"]
-    FEAT --> IF["Isolation Forest 추론<br/>(StandardScaler -> IForest)<br/>점수 0~100 / 기준 >= 65"]
-    FEAT --> TH["단순 임계값 비교<br/>주의 >= 15cm / 위험 >= 22cm"]
+    FEAT --> IF["Isolation Forest 추론<br/>(StandardScaler -> IForest + EMA)<br/>점수 0~100 / 기준 >= 65"]
+    FEAT --> TH["단순 임계값 비교 (15cm 물통 기준)<br/>주의 >= 10cm / 위험 >= 15cm"]
     IF --> DSS{"DSS 종합 판정<br/>(processor.py)"}
     TH --> DSS
-    DSS -->|"수위 >= 22cm"| CRIT["ANOMALY · THRESHOLD (CRITICAL)"]
-    DSS -->|"AI 이상 & 속도 >= 15cm/min"| RISE["ANOMALY · RAPID_RISE"]
-    DSS -->|"AI 이상 & 변동성 >= 2.2cm"| IRR["ANOMALY · IRREGULAR_PATTERN"]
-    DSS -->|"AI 이상 & 고수위 정체"| DEL["ANOMALY · DRAINAGE_DELAY"]
-    DSS -->|"주의 수위만 초과"| WARN["WARNING · THRESHOLD"]
+    DSS -->|"수위 >= 15cm"| CRIT["ANOMALY · THRESHOLD (CRITICAL)"]
+    DSS -->|"AI 이상 & 속도 >= 12cm/min"| RISE["ANOMALY · RAPID_RISE"]
+    DSS -->|"AI 이상 & 변동성 >= 1.6cm"| IRR["ANOMALY · IRREGULAR_PATTERN"]
+    DSS -->|"AI 이상 & 고수위(>=6cm) 정체"| DEL["ANOMALY · DRAINAGE_DELAY"]
+    DSS -->|"주의 수위(>=10cm) 초과"| WARN["WARNING · THRESHOLD"]
     DSS -->|"정상 범위"| NORM["NORMAL (점검 불필요)"]
 ```
 
@@ -147,7 +147,8 @@ flowchart LR
 | **Flask 웹 대시보드** | `5000 / TCP` | LAN 허용 | `drainage-web.service` | Gunicorn 2워커, `Restart=always` (5초), `/api/v4/*` 프록시 |
 | **DB·AI v4 Fusion 엔진** | `8088 / TCP` | **로컬 전용 (`127.0.0.1`)** | `drainage-dbai-v4.service` | `samcheok_dss` 읽기 전용 → Model A/B/C/Fusion → `drainage_dbai_demo_v4` |
 | **MQTT 수집·AI 데몬** | 내부 클라이언트 | 아웃바운드 | `drainage-collector.service` | `After=mosquitto mariadb`, `Restart=always` (5초), 15초 경고 쿨다운 |
-| **mDNS 자동 탐색** | `5353 / UDP` | LAN 허용 | `avahi-daemon.service` | 핫스팟 IP 변경 시에도 `ledpi.local` 자동 연결 |
+| **mDNS 자동 탐색** | `5353 / UDP` | LAN 허용 | `avahi-daemon.service` | 핫스팟 IP 변경 시에도 `ledpi.local`, `wishful-yarn.local` 자동 연결 |
+| **Coral Edge TPU 카메라 노드** | `8090 / TCP` | LAN 허용 | `coral-camera.service` (Mendel Linux) | SSD MobileNet(~25ms) + 빈 배수로 이물질(`DEBRIS`) 감지, 팝업 클릭 시 직결 송출 |
 | **MariaDB** | `3307 / TCP` | **로컬 전용 (`127.0.0.1`)** | `mariadb.service` | 외부 포트 차단, 전용 계정 `dss_user`, `.env` `chmod 600` |
 
 ---

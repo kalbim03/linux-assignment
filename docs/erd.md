@@ -1,7 +1,7 @@
 # 데이터베이스 ERD 및 스키마 명세서
 
 - **대상 시스템**: 삼척시 도로변 개방형 배수로 수위·배수 이상 감지 DSS (`samcheok_dss`)
-- **DBMS**: MariaDB 10.x (Raspberry Pi 4 Ubuntu 운영) / SQLite 3 (PC 로컬 검증)
+- **DBMS**: MariaDB 11.8 (Raspberry Pi 4 Ubuntu 운영, 포트 `3307`) / SQLite 3 (PC 로컬 검증)
 - **스키마 원본**: [db/schema.sql](../db/schema.sql)
 
 ---
@@ -17,9 +17,9 @@ erDiagram
     DEVICES {
         VARCHAR(64) device_id PK "센서 노드 고유 ID (예: esp32-drain-01)"
         VARCHAR(128) location_name "설치 위치명"
-        FLOAT sensor_height_cm "바닥~초음파 센서 설치 높이(cm)"
-        FLOAT warning_depth_cm "단순 임계값 주의 수위(cm)"
-        FLOAT critical_depth_cm "단순 임계값 위험 수위(cm)"
+        FLOAT sensor_height_cm "바닥~초음파 센서 설치 높이(cm, 기본 30.0 · 영점 조절 가능)"
+        FLOAT warning_depth_cm "단순 임계값 주의 수위(cm, 기본 10.0)"
+        FLOAT critical_depth_cm "단순 임계값 위험 수위(cm, 기본 15.0)"
         VARCHAR(16) mqtt_status "통신 상태 (online / offline)"
         DATETIME last_seen_at "최종 수신 시각"
         DATETIME created_at "장치 등록 시각"
@@ -46,6 +46,7 @@ erDiagram
         TINYINT(1) threshold_is_anomaly "단순 임계값 이상 판정(0/1)"
         TINYINT(1) inspection_needed "배수로 점검 필요 여부(0/1)"
         VARCHAR(32) status_label "NORMAL / WARNING / ANOMALY / SENSOR_ERROR"
+        VARCHAR(16) data_source "데이터 출처 (live: 실측 / mock: 모의 테스트)"
     }
 
     ALERT_HISTORY {
@@ -57,6 +58,7 @@ erDiagram
         VARCHAR(255) message "관리자 점검 권고 메시지"
         FLOAT ai_score "발생 시점 AI 이상 점수"
         FLOAT water_depth_cm "발생 시점 수심(cm)"
+        VARCHAR(16) data_source "데이터 출처 (live: 실측 / mock: 모의 테스트)"
         TINYINT(1) acknowledged "관리자 확인 여부(0/1)"
         DATETIME created_at "경고 생성 시각"
     }
