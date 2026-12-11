@@ -352,7 +352,7 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
       <!-- 중단: ESP32 #1 & #2 실시간 수위 + AI 이상 평가 통합 그래프 (2열 나란히) -->
       <div class="overview-dual-grid">
         <div class="box">
-          <div class="boxtitle"><span><span class="live-tag">LIVE #1</span>노드 01 수위 · AI 이상 평가</span><small id="cardNode1Meta">esp32-drain-01 · AI 기준 65점</small><button type="button" class="zero-btn" id="zeroBtn1" title="현재 빈 물통 거리를 0cm 기준 높이로 설정" onclick="calibrateZero('esp32-drain-01', this)">⌖ 영점 조절</button></div>
+          <div class="boxtitle"><span><span class="live-tag">LIVE #1</span>노드 01 수위 · AI 이상 평가</span><small id="cardNode1Meta">esp32-drain-01 · AI 기준 65점</small><button type="button" class="zero-btn" id="camBtn1" title="배수로 #1 Coral 실시간 현장 카메라 열기" onclick="openCoralCameraModal('LIVE #1 현장 카메라 (수동 확인)')">📹 카메라</button><button type="button" class="zero-btn" id="zeroBtn1" title="현재 빈 물통 거리를 0cm 기준 높이로 설정" onclick="calibrateZero('esp32-drain-01', this)">⌖ 영점 조절</button></div>
           <div class="inner">
             <div id="cardNode1Metrics" class="featured-level-metrics">대기 중...</div>
             <div id="cardNode1Chart" class="mini-live-chart"></div>
@@ -477,7 +477,7 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
         <div class="boxtitle">실시간 장치 연결 현황</div>
         <div class="inner" style="overflow-x:auto">
           <table class="table">
-            <thead><tr><th>장치 ID</th><th>설치 위치</th><th>MQTT 상태</th><th>Wi-Fi RSSI</th><th>평균 지연</th><th>최근 수신</th></tr></thead>
+            <thead><tr><th>장치 ID</th><th>설치 위치</th><th>MQTT 상태</th><th>Wi-Fi RSSI</th><th>평균 지연</th><th>최근 수신</th><th>현장 캠</th></tr></thead>
             <tbody id="deviceTableBody"></tbody>
           </table>
         </div>

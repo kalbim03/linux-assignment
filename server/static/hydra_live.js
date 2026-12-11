@@ -640,6 +640,10 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
       const d = item.device;
       const lat = item.latest;
       const on = d.mqtt_status === "online";
+      const camCell =
+        d.device_id === "esp32-drain-01"
+          ? `<button type="button" class="zero-btn" onclick="event.stopPropagation();openCoralCameraModal('장치 현황 · LIVE #1 실시간 현장 카메라')">📹 캠 보기</button>`
+          : `<span style="color:#94a3b8;font-size:10px">-</span>`;
       return `<tr style="cursor:pointer" onclick="switchActiveDevice('${esc(d.device_id)}')">
         <td><span class="live-tag">LIVE</span><b>${esc(d.device_id)}</b></td>
         <td>${esc(d.location_name || "-")}</td>
@@ -647,6 +651,7 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
         <td>${esc(lat?.rssi ?? "-")} dBm</td>
         <td>${esc(lat?.latency_ms ?? "-")} ms</td>
         <td>${esc(d.last_seen_at || "-")}</td>
+        <td>${camCell}</td>
       </tr>`;
     })
     .join("");
