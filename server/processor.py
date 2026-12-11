@@ -41,6 +41,23 @@ def _parse_optional_int(val: Any) -> Optional[int]:
         return None
 
 
+def _median_filter_depths(depths: list[float]) -> list[float]:
+    """
+    최근 시계열 수위에 3점 중앙값(Median) 필터를 적용하여
+    0 -> 20 -> 0 같은 단발성 1초 초음파 스파이크가 AI 특징(rolling_std, rate 등)과
+    이후 5초 윈도우를 오염시키는 현상을 원천 차단.
+    """
+    n = len(depths)
+    if n < 3:
+        return list(depths)
+    filtered = [depths[0]]
+    for i in range(1, n - 1):
+        filtered.append(sorted((depths[i - 1], depths[i], depths[i + 1]))[1])
+    # 최신 시점(n-1)도 직전 2개와 함께 3점 중앙값 적용 (1초 단발 스파이크 즉시 차단, 2초 연속 이상 시 즉시 반영)
+    filtered.append(sorted((depths[n - 3], depths[n - 2], depths[n - 1]))[1])
+    return filtered
+
+
 class DrainageProcessor:
     def __init__(
         self,
@@ -199,12 +216,17 @@ class DrainageProcessor:
         else:
             interval_sec = 5.0
 
-        features = extract_features(water_depth, recent_depths, interval_sec=interval_sec)
+        # 단발성 1초 초음파 스파이크(예: 0 -> 20 -> 0)가 AI 특징과 최근 5초 윈도우를 오염시키지 않도록
+        # 3점 중앙값 필터를 거친 시계열로 AI 특징 추출 및 위험 수위 판정 수행
+        full_series = recent_depths + [water_depth]
+        smoothed_series = _median_filter_depths(full_series)
+        filtered_recent = smoothed_series[:-1]
+        filtered_depth = smoothed_series[-1]
+
+        features = extract_features(filtered_depth, filtered_recent, interval_sec=interval_sec)
         raw_ai_score, _ = self.detector.predict(features)
 
-        # AI 이상 점수 EMA 스무딩(alpha=0.40):
-        # 단발성 1초 초음파 스파이크에 AI 점수가 즉각 요동치는 현상을 억제하고,
-        # 2초 이상 지속되는 실제 배수 이상 패턴만 안정적으로 탐지
+        # AI 이상 점수 EMA 스무딩(alpha=0.40)으로 그래프 완만화 및 연속성 확보
         if prev_valid_ai_score is not None:
             ai_score = round(0.40 * raw_ai_score + 0.60 * prev_valid_ai_score, 2)
         else:
@@ -213,19 +235,19 @@ class DrainageProcessor:
 
         warning_depth = float(device.get("warning_depth_cm", 10.0))
         critical_depth = float(device.get("critical_depth_cm", 15.0))
-        threshold_is_anomaly = 1 if water_depth >= warning_depth else 0
+        threshold_is_anomaly = 1 if filtered_depth >= warning_depth else 0
 
         # 3. DSS 의사결정 로직 (배수 이상 원인 유형 분류 및 점검 필요성 판정)
         alert_type: Optional[str] = None
         severity = "INFO"
         reason = ""
 
-        if water_depth >= critical_depth:
+        if filtered_depth >= critical_depth:
             status_label = "ANOMALY"
             inspection_needed = 1
             alert_type = "THRESHOLD"
             severity = "CRITICAL"
-            reason = f"위험 수위 초과 ({water_depth:.1f}cm >= {critical_depth:.1f}cm) - 즉각 현장 점검 필요"
+            reason = f"위험 수위 초과 ({filtered_depth:.1f}cm >= {critical_depth:.1f}cm) - 즉각 현장 점검 필요"
         elif ai_is_anomaly:
             status_label = "ANOMALY"
             inspection_needed = 1
@@ -236,18 +258,18 @@ class DrainageProcessor:
             elif features["rolling_std_cm"] >= 1.6:
                 alert_type = "IRREGULAR_PATTERN"
                 reason = f"불규칙한 수위 변동 감지 (표준편차 {features['rolling_std_cm']:.2f}cm, AI 점수 {ai_score})"
-            elif water_depth >= 6.0 and abs(features["rate_cm_per_min"]) < 1.5:
+            elif filtered_depth >= 6.0 and abs(features["rate_cm_per_min"]) < 1.5:
                 alert_type = "DRAINAGE_DELAY"
-                reason = f"배수 지연/고수위 정체 의심 (수위 {water_depth:.1f}cm 유지, AI 점수 {ai_score})"
+                reason = f"배수 지연/고수위 정체 의심 (수위 {filtered_depth:.1f}cm 유지, AI 점수 {ai_score})"
             else:
                 alert_type = "AI_ANOMALY"
-                reason = f"AI 이상 패턴 탐지 (수위 {water_depth:.1f}cm, AI 점수 {ai_score}) - 배수로 점검 권장"
+                reason = f"AI 이상 패턴 탐지 (수위 {filtered_depth:.1f}cm, AI 점수 {ai_score}) - 배수로 점검 권장"
         elif threshold_is_anomaly:
             status_label = "WARNING"
             inspection_needed = 1
             alert_type = "THRESHOLD"
             severity = "WARNING"
-            reason = f"주의 수위 도달 ({water_depth:.1f}cm >= {warning_depth:.1f}cm)"
+            reason = f"주의 수위 도달 ({filtered_depth:.1f}cm >= {warning_depth:.1f}cm)"
         else:
             status_label = "NORMAL"
             inspection_needed = 0

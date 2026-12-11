@@ -294,6 +294,25 @@ class TestDrainageCore(unittest.TestCase):
         self.assertEqual(sustained["ai_is_anomaly"], 1)
         self.assertGreaterEqual(sustained["ai_anomaly_score"], 65.0)
 
+    def test_large_single_spike_0_to_20_to_0_does_not_pollute_ai_window(self):
+        """0 -> 0 -> 0 -> 20.0 -> 0 -> 0 -> 0 단발 20cm 스파이크 시 AI 점수가 전 구간 65점 미만 유지"""
+        base_dt = datetime(2026, 12, 11, 16, 15, 0)
+        seq_depths = [0.0, 0.0, 0.0, 20.0, 0.0, 0.0, 0.0]
+        scores = []
+        for idx, depth in enumerate(seq_depths):
+            rec = self.processor.process_payload(
+                {
+                    "device_id": "esp32-drain-02",
+                    "seq_no": 600 + idx,
+                    "measured_at": (base_dt + timedelta(seconds=idx)).strftime("%Y-%m-%d %H:%M:%S"),
+                    "sensor_status": "ok",
+                    "water_depth_cm": depth,
+                }
+            )
+            scores.append((depth, rec["ai_anomaly_score"], rec["status_label"]))
+            self.assertEqual(rec["ai_is_anomaly"], 0, f"spike polluted step {idx}: {scores}")
+            self.assertLess(rec["ai_anomaly_score"], 50.0, f"score jumped too high at step {idx}: {scores}")
+
 
 if __name__ == "__main__":
     unittest.main()
