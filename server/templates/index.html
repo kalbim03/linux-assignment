@@ -1,494 +1,670 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SAMCHEOK // HYDRA Command Operations</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
 <style>
-*{box-sizing:border-box}
+*{box-sizing:border-box}body{margin:0;background:#c8cdd2;color:#202a33;font-family:Arial,"Malgun Gothic",sans-serif;font-size:12px}
+:root{--blue:#176da7;--blue2:#0e568a;--panel:#e7eaed;--border:#8e989f;--dark:#27343e;--green:#50a36c;--yellow:#e6c14b;--red:#c94d4d}
+.top{height:54px;background:#303f49;color:#fff;border-bottom:3px solid #1b78b6;display:flex;align-items:center;padding:0 15px;gap:18px}
+.logo{width:31px;height:31px;background:#1879b7;border:1px solid #79b8dc;display:grid;place-items:center;font-size:17px;font-weight:bold}
+.brand{font-weight:bold;font-size:15px;letter-spacing:.2px}.brand small{display:block;color:#c0cbd2;font-size:9px;font-weight:normal;margin-top:3px;letter-spacing:1px}
+.topright{margin-left:auto;display:flex;align-items:center;gap:16px;color:#dbe2e7;font-size:11px}.lamp{display:inline-block;width:8px;height:8px;border-radius:50%;background:#6bd08a;margin-right:5px;}
+.toolbar{height:34px;background:#dce1e5;border-bottom:1px solid #8c969e;display:flex;align-items:center;padding:0 10px;gap:5px}
+.tool{padding:6px 12px;background:#e4e8eb;border:1px solid #9aa4ab;color:#34434d;font-size:11px;cursor:pointer}.tool.active{background:#287eaf;color:white;border-color:#155d8e}
+.shell{display:flex;min-height:calc(100vh - 88px)}.left{width:190px;background:#d7dce0;border-right:1px solid #89949c;padding:10px 8px;flex-shrink:0}.lefthead{background:#465762;color:white;padding:8px;font-weight:bold;font-size:11px;border:1px solid #283a45}.navitem{display:flex;align-items:center;gap:8px;padding:9px 8px;border:1px solid #a8b0b6;border-top:0;background:#e7eaed;cursor:pointer;color:#263944}.navitem.selected{background:#287eaf;color:white;border-color:#155d8d}.navico{width:16px;text-align:center;font-weight:bold}
+.leftnote{margin-top:18px;border:1px solid #9ca6ad;background:#e9edef;padding:9px;line-height:1.7;color:#53616b;font-size:10px}.leftnote b{color:#273b49}
+.main{flex:1;min-width:0;padding:10px 12px 14px}.screenhead{height:34px;background:#e5e9ec;border:1px solid #929ca4;display:flex;align-items:center;padding:0 10px;margin-bottom:9px}.screenhead strong{font-size:13px;color:#263b4b}.screenhead span{margin-left:auto;color:#64727c;font-size:10px}
+.summary{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-bottom:9px}.stat{border:1px solid #b2bac0;background:#e9edef;min-height:63px;padding:7px 9px;box-shadow:inset 0 1px #fff}.stat label{display:block;color:#5e6d77;font-size:10px;margin-bottom:5px}.stat strong{font-size:20px;color:#243d4f}.stat em{font-style:normal;font-size:10px;color:#667680;margin-left:4px}.statusbox{display:inline-block;padding:3px 8px;background:#d8eee0;border:1px solid #78ad8a;color:#23643b;font-weight:bold;font-size:10px}
+.upper{display:grid;grid-template-columns:minmax(480px,1.4fr) minmax(300px,.85fr);gap:9px;margin-bottom:9px}.box{border:1px solid #aab2b8;background:#e5e9ec;min-width:0}.boxtitle{height:27px;background:#465964;color:white;display:flex;align-items:center;padding:0 9px;font-weight:bold;font-size:11px;border-bottom:1px solid #263b48}.boxtitle small{margin-left:auto;color:#d3dde2;font-weight:normal;font-size:9px}.inner{padding:8px}
+.mimic{height:282px;background:#dce4e8;border:1px solid #a0abb2;position:relative;overflow:hidden}.mimic svg{width:100%;height:100%}.tag{position:absolute;background:#f2f4f5;border:1px solid #8f9ba3;padding:3px 5px;font-size:9px;color:#344650}.tag b{color:#12689e}.tag.t1{left:4%;top:8%}.tag.t2{left:39%;top:8%}.tag.t3{right:4%;top:8%}.tag.t4{left:6%;bottom:7%}.tag.t5{right:5%;bottom:7%}
+.trendnumbers{display:flex;gap:20px;padding:7px 2px 4px;color:#596a75;font-size:10px}.trendnumbers b{font-size:18px;color:#1b526f;margin-right:4px}.trend{height:225px;background:#f5f7f8;border:1px solid #a6b0b7}.trend svg{width:100%;height:100%}
+.lower{display:grid;grid-template-columns:1.2fr 1fr .9fr;gap:9px}.table{width:100%;border-collapse:collapse;background:#f3f5f6;font-size:10px}.table th{background:#cbd2d7;color:#344651;text-align:left;padding:7px 6px;border:1px solid #a4adb4}.table td{padding:7px 6px;border:1px solid #c2c9ce;color:#344650}.table tr:nth-child(even) td{background:#e6eaed}.pill{display:inline-block;padding:2px 7px;font-weight:bold;font-size:9px;border:1px solid}.ok{background:#dcefe2;color:#23643b;border-color:#8ab99a}.warn{background:#fff2cf;color:#805d0a;border-color:#d6b85f}.bad{background:#f6dddd;color:#9b2d2d;border-color:#cf8585}
+.alarm{display:flex;gap:8px;padding:8px;border-bottom:1px solid #b9c1c7;background:#f1f3f4}.alarm:nth-child(odd){background:#e3e7e9}.alarm .sev{width:5px;background:#c94d4d}.alarm .sev.y{background:#d4a72c}.alarm b{display:block;font-size:10px;margin-bottom:3px}.alarm small{font-size:9px;color:#687680}.alarm time{margin-left:auto;font-size:9px;color:#63717b;white-space:nowrap}
+.healthrow{display:flex;justify-content:space-between;padding:8px 7px;border-bottom:1px solid #c0c8ce;background:#f0f3f4;font-size:10px}.healthrow:nth-child(even){background:#e1e6e9}
+.footer{margin-top:9px;border:1px solid #9aa4ab;background:#dce1e4;padding:6px 9px;display:flex;justify-content:space-between;color:#5d6b74;font-size:9px}
+.page{display:none}.page.active{display:block}
+.detailgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.placeholder{padding:22px;background:#f0f3f4;border:1px solid #a4adb4;min-height:230px}.placeholder h3{margin:0 0 10px;color:#28465a}.placeholder p{color:#5e6e78;line-height:1.8}
+@media(max-width:1050px){.left{width:160px}.summary{grid-template-columns:repeat(3,1fr)}.upper{grid-template-columns:1fr}.lower{grid-template-columns:1fr 1fr}.lower .box:last-child{grid-column:span 2}}
+@media(max-width:700px){.left{width:48px;padding:8px 4px}.lefthead,.navitem span:not(.navico),.leftnote{display:none}.navitem{justify-content:center;padding:12px 2px}.main{padding:7px}.topright{gap:7px}.summary{grid-template-columns:repeat(2,1fr)}.lower,.detailgrid{grid-template-columns:1fr}.lower .box:last-child{grid-column:auto}.mimic{height:230px}.toolbar{overflow:auto}.tool{white-space:nowrap}}
+
+/* Contemporary industrial HMI refinement */
+:root{--blue:#1677b8;--blue2:#105f96;--panel:#fff;--border:#d8e1e8;--dark:#172b3a;--green:#23966a;--yellow:#d99a25;--red:#d34b55}
+body{background:#edf2f6;color:#233746;font-family:Inter,"Pretendard","Noto Sans KR",Arial,sans-serif;font-size:13px;letter-spacing:-.12px}
+.top{height:62px;background:#142b3b;border-bottom:3px solid #1687c8;padding:0 22px;gap:14px}
+.logo{width:34px;height:34px;border:0;border-radius:9px;background:#167bb7;font-size:18px;box-shadow:0 2px 7px #071d2c66}
+.brand{font-size:14px;letter-spacing:.45px}.brand small{font-size:9px;letter-spacing:1.25px;color:#9fb4c2}
+.topright{gap:18px;font-size:11px;color:#d5e1e8}.lamp{width:7px;height:7px;box-shadow:0 0 0 3px #65d69a22}
+.toolbar{height:42px;background:#fff;border-bottom:1px solid #dbe4ea;padding:0 18px;gap:6px}
+.tool{padding:8px 14px;background:transparent;border:1px solid transparent;border-radius:6px;color:#526776;font-size:11px;font-weight:650;transition:.15s}
+.tool:hover{background:#f0f6fa;border-color:#dce8ef}.tool.active{background:#e8f4fb;color:#116da8;border-color:#c8e3f3}
+.shell{min-height:calc(100vh - 104px)}
+.left{width:206px;background:#f7f9fb;border-right:1px solid #dce5eb;padding:14px 10px}
+.lefthead{background:transparent;color:#7c8e9b;padding:8px 10px 11px;border:0;font-size:10px;letter-spacing:1px}
+.navitem{padding:11px 10px;border:0;border-radius:7px;background:transparent;color:#536876;margin:2px 0;font-size:12px;transition:.15s}
+.navitem:hover{background:#edf4f8}.navitem.selected{background:#e5f2fa;color:#126da7;border:0;font-weight:700}.navico{font-size:14px;width:18px}
+.leftnote{margin:20px 3px 0;border:1px solid #e0e8ed;border-radius:8px;background:#fff;padding:12px;line-height:1.85;color:#71818c;font-size:10px}.leftnote b{color:#344e60}
+.main{padding:16px 18px 20px}.screenhead{height:42px;background:transparent;border:0;padding:0 2px;margin-bottom:12px}.screenhead strong{font-size:15px;color:#1d3546}.screenhead span{font-size:10px;color:#81919c}
+.summary{gap:10px;margin-bottom:12px}.stat{border:1px solid #e0e8ee;border-radius:9px;background:#fff;min-height:78px;padding:12px 14px;box-shadow:0 2px 7px #233f5410}.stat label{font-size:10px;color:#81919c;margin-bottom:8px}.stat strong{font-size:23px;color:#1d3a4d;font-weight:700}.stat em{font-size:10px;color:#84939d}.statusbox{border:0;border-radius:5px;background:#e8f6ef;color:#218158;padding:5px 9px;font-size:10px}
+.upper{gap:12px;margin-bottom:12px}.box{border:1px solid #dfe7ed;border-radius:9px;background:#fff;overflow:hidden;box-shadow:0 2px 8px #29465a0c}.boxtitle{height:38px;background:#f7f9fb;color:#344e60;padding:0 13px;font-size:11px;border-bottom:1px solid #e4ebf0}.boxtitle small{color:#8a9aa5;font-size:9px;letter-spacing:.35px}.inner{padding:11px}
+.mimic{height:282px;background:#eef4f7;border:1px solid #dbe5eb;border-radius:6px}.tag{background:#fff;border:1px solid #d8e3e9;border-radius:4px;padding:4px 7px;box-shadow:0 1px 3px #243d4d12}.tag b{color:#1175b2}
+.trendnumbers{gap:24px;padding:9px 3px 7px;color:#81909a}.trendnumbers b{font-size:20px;color:#176fa7}.trend{background:#fbfcfd;border:1px solid #e1e8ed;border-radius:6px;overflow:hidden}
+.lower{gap:12px}.table{background:#fff;font-size:10px}.table th{background:#f2f6f8;color:#627784;padding:9px 8px;border:1px solid #e2e9ee;font-weight:650}.table td{padding:9px 8px;border:1px solid #e8edf1;color:#405766}.table tr:nth-child(even) td{background:#fafcfd}.pill{border:0;border-radius:4px;padding:4px 8px;font-size:9px}.ok{background:#e8f6ef;color:#218158}.warn{background:#fff4dc;color:#9a6b12}.bad{background:#fdebed;color:#b83d49}
+.alarm{padding:10px 11px;border-bottom:1px solid #edf1f4;background:#fff}.alarm:nth-child(odd){background:#fbfcfd}.alarm .sev{width:4px;border-radius:4px}.alarm b{font-size:10px;color:#354e5d}.alarm small{color:#8796a0}.healthrow{padding:10px 11px;border-bottom:1px solid #edf1f4;background:#fff;color:#526a79}.healthrow:nth-child(even){background:#fbfcfd}
+.footer{margin-top:12px;border:1px solid #e0e7ec;border-radius:6px;background:#f7f9fb;padding:8px 11px;color:#84939d;font-size:9px}
+.placeholder{background:#fff;border:1px solid #e0e8ee;border-radius:8px}.placeholder h3{color:#24485f}.detailgrid{gap:12px}
+@media(max-width:1050px){.left{width:176px}.main{padding:12px}}
+@media(max-width:700px){.left{width:48px}.top{padding:0 12px}.brand{font-size:11px}.topright{font-size:9px}.main{padding:8px}.screenhead{height:auto;min-height:38px}}
+
+
+
+/* Desktop-installed control software appearance */
+:root{--blue:#247eae;--blue2:#195f87;--panel:#e7ebef;--border:#aeb8c0;--dark:#253744;--green:#27845d;--yellow:#c58a20;--red:#bd4149}
+html{background:#aeb7bf}
+body{background:#cbd2d8;color:#263743;font-family:"Segoe UI","Malgun Gothic",Arial,sans-serif;font-size:12px;letter-spacing:0}
+.top{height:48px;background:linear-gradient(180deg,#344957,#263a47);border-bottom:1px solid #152a36;padding:0 14px;gap:11px}
+.logo{width:29px;height:29px;border-radius:3px;background:#1e719e;border:1px solid #6c9db7;box-shadow:inset 0 1px #ffffff35}
+.brand{font-size:13px;letter-spacing:0}.brand small{font-size:9px;letter-spacing:.8px;color:#b5c4cd}
+.topright{font-size:10px;gap:13px;color:#d5dfe5}
+.toolbar{height:36px;background:linear-gradient(#eef1f3,#d9dfe3);border-bottom:1px solid #9da9b1;padding:0 9px;gap:4px}
+.tool{border:1px solid #b5c0c7;border-radius:2px;background:linear-gradient(#f8f9fa,#e1e6e9);padding:6px 11px;color:#344955;font-size:11px;font-weight:600;box-shadow:inset 0 1px #fff}
+.tool:hover{background:#fff;border-color:#7fa7bd}.tool.active{background:linear-gradient(#398db9,#236f9a);color:#fff;border-color:#1e5c80;box-shadow:inset 0 1px #ffffff40}
+.shell{min-height:calc(100vh - 84px)}
+.left{width:184px;background:linear-gradient(90deg,#d2d9de,#dce2e6);border-right:1px solid #9ba8b0;padding:9px 7px}
+.lefthead{background:#526571;color:#fff;padding:8px 9px;border:1px solid #40535e;font-size:10px;letter-spacing:.4px}
+.navitem{padding:9px 9px;border:1px solid #b5c0c6;border-top:0;border-radius:0;background:#e8ecef;color:#334752;margin:0;font-size:11px}
+.navitem:hover{background:#f5f7f8}.navitem.selected{background:linear-gradient(#398ab4,#286f96);color:#fff;border-color:#245f7d;font-weight:700}
+.leftnote{margin:15px 2px 0;border:1px solid #aeb9c0;border-radius:2px;background:#e8ecef;padding:9px;line-height:1.7;color:#596a74;font-size:10px}
+.main{padding:10px 11px 13px}.screenhead{height:34px;background:linear-gradient(#f2f4f5,#e0e5e8);border:1px solid #aab5bc;border-radius:2px;padding:0 9px;margin-bottom:8px;box-shadow:inset 0 1px #fff}
+.screenhead strong{font-size:13px;color:#2b4351}.screenhead span{font-size:10px;color:#667984}
+.summary{gap:7px;margin-bottom:8px}.stat{border:1px solid #aeb9c0;border-radius:2px;background:linear-gradient(#f7f8f9,#e7ebee);min-height:66px;padding:8px 10px;box-shadow:inset 0 1px #fff,0 1px 1px #75838c30}
+.stat label{font-size:10px;color:#647681;margin-bottom:6px}.stat strong{font-size:21px;color:#244357}.statusbox{border:1px solid #8db9a0;border-radius:2px;background:#dceee3;color:#246b46;padding:3px 7px}
+.upper{gap:8px;margin-bottom:8px}.box{border:1px solid #aab5bc;border-radius:2px;background:#e9edf0;box-shadow:0 1px 2px #65768030;overflow:hidden}
+.boxtitle{height:30px;background:linear-gradient(#526875,#405763);color:#fff;padding:0 10px;font-size:11px;border-bottom:1px solid #304550}.boxtitle small{color:#d0dbe1;font-size:9px}
+.inner{padding:8px}.mimic{height:282px;background:#dce5e9;border:1px solid #aab6bd;border-radius:1px}
+.tag{background:#f7f8f9;border:1px solid #aab6bd;border-radius:1px;padding:3px 6px;box-shadow:0 1px 1px #34495520}
+.trendnumbers{gap:20px;padding:7px 2px 5px;color:#667781}.trendnumbers b{font-size:19px;color:#236e96}
+.trend{background:#f7f8f9;border:1px solid #aab6bd;border-radius:1px}
+.lower{gap:8px}.table{background:#f7f8f9;font-size:10px}.table th{background:linear-gradient(#e2e7ea,#d2d9de);color:#3d5360;padding:7px 6px;border:1px solid #b4bec4;font-weight:700}.table td{padding:7px 6px;border:1px solid #c4ccd1;color:#354b57}.table tr:nth-child(even) td{background:#e9edef}
+.pill{border:1px solid transparent;border-radius:2px;padding:3px 7px;font-size:9px}.ok{background:#dceee3;color:#246b46;border-color:#9fc6ad}.warn{background:#fff0ce;color:#805c17;border-color:#d9bd7a}.bad{background:#f6dfe0;color:#9d333b;border-color:#d5a0a3}
+.alarm{padding:8px 9px;border-bottom:1px solid #c6ced3;background:#f4f6f7}.alarm:nth-child(odd){background:#e8edef}.alarm .sev{width:4px}.healthrow{padding:8px 7px;border-bottom:1px solid #c2cbd0;background:#f1f4f5}.healthrow:nth-child(even){background:#e4e9ec}
+.footer{margin-top:8px;border:1px solid #aab5bc;border-radius:2px;background:linear-gradient(#e5e9ec,#d5dce0);padding:6px 9px;color:#5d6d77;font-size:9px}
+.placeholder{background:#f1f4f5;border:1px solid #aab5bc;border-radius:2px}.placeholder h3{color:#2c4d60}
+@media(max-width:700px){.left{width:48px}.main{padding:7px}}
+
+</style>
+
+<style>
+/* HYDRA — advanced institutional command workstation */
 :root{--blue:#48c8ee;--blue2:#168db8;--panel:#111f2d;--border:#263c4d;--dark:#081522;--green:#35d6a0;--yellow:#f3bd55;--red:#ff6475}
 *{scrollbar-color:#38566b #0b1825;scrollbar-width:thin}
-html,body{min-height:100%}
-body{margin:0;position:relative;min-height:100vh;background:#06111c;color:#d7e5ee;font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",Arial,sans-serif;font-size:12px}
-html,body,button,input,select,textarea{font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",Arial,sans-serif}
-#hydra-motion{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:1}
-.top,.toolbar,.shell,.test-mode-banner{position:relative;z-index:1}
-body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(115deg,rgba(3,13,23,.96) 0%,rgba(5,20,33,.78) 48%,rgba(3,13,23,.94) 100%),repeating-linear-gradient(0deg,transparent 0 47px,rgba(61,174,211,.035) 48px),repeating-linear-gradient(90deg,transparent 0 47px,rgba(61,174,211,.035) 48px)}
-@media(prefers-reduced-motion:reduce){ #hydra-motion{opacity:.42} }
-
-/* Header */
-.top{height:66px;background:linear-gradient(100deg,#081725 0%,#10283b 58%,#0b1b2a 100%);border-bottom:1px solid #1d526b;padding:0 24px;display:flex;align-items:center;gap:15px}
+body{background:#07131f;color:#d7e5ee;font-family:Inter,"Segoe UI","Pretendard","Noto Sans KR",sans-serif;font-size:12px;letter-spacing:.05px}
+.top{height:66px;background:linear-gradient(100deg,#081725 0%,#10283b 58%,#0b1b2a 100%);border-bottom:1px solid #1d526b;padding:0 24px;gap:15px;position:relative}
 .top:after{content:"";position:absolute;bottom:-1px;left:0;width:34%;height:2px;background:linear-gradient(90deg,#38d5f3,transparent)}
-.logo.samcheok-mark{width:42px;height:42px;display:grid;place-items:center;padding:4px;border-radius:12px;background:linear-gradient(145deg,#123247,#0b2030);border:1px solid #3e8cac;box-shadow:0 0 18px #27bde533,inset 0 1px #ffffff22;flex-shrink:0}
-.logo.samcheok-mark svg{display:block;width:100%;height:100%;overflow:visible}
-.brand{font-weight:bold;font-size:14px;letter-spacing:.25px;color:#f0f7fb}
-.brand small{display:block;font-size:9px;font-weight:normal;letter-spacing:.7px;color:#7f9bad;margin-top:4px}
-.topright{margin-left:auto;display:flex;align-items:center;gap:16px;color:#b9cfdb;font-size:11px;flex-wrap:wrap}
-.lamp{display:inline-block;width:8px;height:8px;border-radius:50%;background:#35d6a0;margin-right:5px;box-shadow:0 0 0 3px #35d6a022,0 0 12px #35d6a077}
-.lamp.off{background:#ff6475;box-shadow:0 0 0 3px #ff647522,0 0 12px #ff647577}
-.lamp.warn{background:#f3bd55;box-shadow:0 0 0 3px #f3bd5522,0 0 12px #f3bd5577}
+.logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(145deg,#1d9cc5,#155d86);border:1px solid #54d5ef;color:#eaffff;box-shadow:0 0 22px #25bde633;font-size:17px}
+.brand{font-size:14px;letter-spacing:1.15px;color:#f0f7fb}.brand small{font-size:9px;letter-spacing:1.55px;color:#7f9bad;margin-top:4px}
+.topright{color:#b9cfdb;gap:19px;font-size:10px;letter-spacing:.45px}.lamp{background:#35d6a0;box-shadow:0 0 0 3px #35d6a022,0 0 12px #35d6a077}
+.toolbar{height:42px;background:#0c1b29;border-bottom:1px solid #20384a;padding:0 20px;gap:7px}
+.tool{background:transparent;border:1px solid transparent;border-radius:5px;color:#8fa9b9;padding:8px 13px;font-size:10px;letter-spacing:.35px;text-transform:uppercase}
+.tool:hover{background:#122b3d;border-color:#244b61;color:#d7f5ff}.tool.active{background:#12394e;border-color:#237c9d;color:#65dafa;box-shadow:inset 0 -2px #39c9ed}
+.shell{min-height:calc(100vh - 108px);background:radial-gradient(ellipse at 70% 0%,#10283a 0%,#091724 58%,#07131f 100%)}
+.left{width:212px;background:#0a1926;border-right:1px solid #20384a;padding:16px 11px}
+.lefthead{background:transparent;color:#58798d;padding:8px 10px 12px;font-size:9px;letter-spacing:1.8px;text-transform:uppercase}
+.navitem{background:transparent;color:#91aaba;border:0;border-radius:5px;margin:3px 0;padding:12px 11px;font-size:11px;letter-spacing:.2px}
+.navitem:hover{background:#102b3d;color:#d9f4fc}.navitem.selected{background:linear-gradient(90deg,#123d52,#102b3c);color:#5ed9f6;border-left:2px solid #39c8e9;font-weight:700}
+.navico{color:#5e9db8}.navitem.selected .navico{color:#62def7}
+.leftnote{background:#0e2231;border:1px solid #254257;border-radius:6px;color:#7894a5;margin:22px 3px 0;padding:12px;font-size:9px}.leftnote b{color:#b8d6e4}
+.main{padding:17px 20px 20px}.screenhead{height:43px;background:transparent;border:0;border-bottom:1px solid #244052;padding:0 2px;margin-bottom:14px}.screenhead strong{font-size:15px;color:#e5f2f8;letter-spacing:.2px}.screenhead span{color:#6f91a4;font-size:9px;letter-spacing:1px}
+.summary{gap:10px;margin-bottom:13px}.stat{background:linear-gradient(145deg,#132638,#102130);border:1px solid #294457;border-radius:7px;min-height:78px;padding:12px 14px;box-shadow:0 7px 18px #0003,inset 0 1px #ffffff08;position:relative;overflow:hidden}
+.stat:after{content:"";position:absolute;right:0;top:0;width:48px;height:2px;background:#3bc9e8;opacity:.8}.stat label{color:#7795a7;font-size:9px;letter-spacing:1px;text-transform:uppercase}.stat strong{color:#e6f7fc;font-size:24px;font-weight:650;letter-spacing:-.5px}.stat em{color:#83a5b7;font-size:10px}.statusbox{background:#103a36;border:1px solid #1d806b;color:#55e0b2;border-radius:4px;padding:5px 9px;font-size:9px;letter-spacing:.7px}
+.upper{gap:13px;margin-bottom:13px}.box{background:#102131;border:1px solid #294457;border-radius:7px;overflow:hidden;box-shadow:0 8px 22px #0003;min-width:0}.boxtitle{height:38px;background:linear-gradient(90deg,#172f42,#122637);color:#d9eaf2;border-bottom:1px solid #29475b;padding:0 13px;font-size:10px;letter-spacing:.65px}.boxtitle small{color:#6793aa;font-size:8px;letter-spacing:1.2px}
+.inner{padding:11px}.mimic{background:#dce4e8;border:1px solid #426174;border-radius:4px}.tag{border-radius:3px;box-shadow:0 2px 8px #0002}.tag b{color:#087eae}
+.trendnumbers{color:#7c9aab;padding:9px 3px 7px}.trendnumbers b{color:#53d3ef;font-size:21px}.trend{background:#f5f7f8;border:1px solid #34566c;border-radius:4px;overflow:hidden}
+.lower{gap:13px}.table{background:#0d1c29;color:#c5d8e2;font-size:10px}.table th{background:#1b3548;color:#8eafc0;border:1px solid #294457;padding:9px 8px;font-size:9px;letter-spacing:.45px}.table td{background:#102333;color:#c4d7e1;border:1px solid #203b4e;padding:9px 8px}.table tr:nth-child(even) td{background:#122a3b}
+.pill{border-radius:3px;border:1px solid transparent;padding:4px 8px;font-size:8px;letter-spacing:.55px}.ok{background:#103b35;color:#5ce0b2;border-color:#1e725f}.warn{background:#45351c;color:#f3c66c;border-color:#8e6a2d}.bad{background:#48232c;color:#ff8793;border-color:#91404c}
+.alarm{background:#102333;border-bottom:1px solid #203b4e;padding:10px 11px}.alarm:nth-child(odd){background:#132a3a}.alarm b{color:#e2edf3;font-size:10px}.alarm small,.alarm time{color:#7895a6}.alarm .sev{background:#ff6475;box-shadow:0 0 8px #ff647566}.alarm .sev.y{background:#f3bd55;box-shadow:0 0 8px #f3bd5544}
+.healthrow{background:#102333;border-bottom:1px solid #203b4e;color:#b9ced9;padding:9px 8px}.healthrow:nth-child(even){background:#132a3a}
+.footer{background:#091724;border:1px solid #20394b;color:#648497;border-radius:4px;padding:7px 10px;font-size:8px;letter-spacing:.65px}
+.placeholder{background:#102333;border:1px solid #294457;color:#c6d9e3;border-radius:5px}.placeholder h3{color:#68d5ef}.placeholder p{color:#86a1b1}
+.page{color:#d7e5ee}
+@media(max-width:1050px){.left{width:165px}}
+@media(max-width:700px){.left{width:48px}.main{padding:8px}.top{padding:0 12px}.brand{font-size:11px}.topright{font-size:9px}}
+</style>
 
-/* Toolbar */
-.toolbar{min-height:44px;background:rgba(7,18,29,.97);border-bottom:1px solid #254456;backdrop-filter:blur(22px);display:flex;align-items:center;justify-content:space-between;padding:6px 22px;gap:8px;flex-wrap:wrap}
-.toolbar-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.tool{border:1px solid #31556b;border-radius:16px;background:linear-gradient(160deg,#1b3548,#102536);color:#b8d1df;padding:7px 13px;font-size:11px;font-weight:600;cursor:pointer;box-shadow:inset 0 1px #ffffff16,0 4px 12px #0005;transition:.15s;text-decoration:none;display:inline-flex;align-items:center;gap:5px}
+
+<style>
+/* HYDRA ambient motion layer: self-contained animated data field */
+html,body{min-height:100%;}
+body{position:relative;min-height:100vh;background:#06111c;}
+#hydra-motion{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:1}
+.top,.toolbar,.shell{position:relative;z-index:1}
+body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(115deg,rgba(3,13,23,.96) 0%,rgba(5,20,33,.78) 48%,rgba(3,13,23,.94) 100%), repeating-linear-gradient(0deg,transparent 0 47px,rgba(61,174,211,.035) 48px),repeating-linear-gradient(90deg,transparent 0 47px,rgba(61,174,211,.035) 48px);}
+.shell{background:linear-gradient(90deg,rgba(7,19,31,.82),rgba(8,25,40,.67) 55%,rgba(7,19,31,.84))!important;}
+.left{background:rgba(7,22,35,.91)!important;backdrop-filter:blur(8px)}
+.main{position:relative}
+.box,.stat,.leftnote,.screenhead,.footer{backdrop-filter:blur(7px)}
+@media(prefers-reduced-motion:reduce){ #hydra-motion{opacity:.42}}
+</style>
+
+<style>
+/* Right aligned iOS inspired controls */
+.toolbar{justify-content:flex-end;padding:0 22px;gap:9px;background:rgba(7,18,29,.97);border-bottom:1px solid #254456;backdrop-filter:blur(22px);}
+.tool{border:1px solid #31556b;border-radius:16px;background:linear-gradient(160deg,#1b3548,#102536);color:#b8d1df;padding:9px 16px;box-shadow:inset 0 1px #ffffff16,0 4px 12px #0005;text-transform:none;letter-spacing:.15px;}
 .tool:hover{background:linear-gradient(160deg,#244b63,#17354a);border-color:#4c93b3;color:#e4f9ff;transform:translateY(-1px)}
 .tool.active{background:linear-gradient(145deg,#1d8fb5,#146b91);border-color:#55c8e9;color:#fff;box-shadow:inset 0 1px #ffffff35,0 0 18px #27b8e044}
-.tool.live-on{background:linear-gradient(145deg,#c93756,#8f1d38);border-color:#ff7e96;color:#fff}
-.tool-select{border:1px solid #31556b;border-radius:14px;background:#0f2435;color:#cfe7f4;padding:6px 10px;font-size:11px}
-
-/* Test Mode Banner */
-.test-mode-banner{background:rgba(245,158,11,.2);border-bottom:1px solid rgba(245,158,11,.65);color:#fde68a;text-align:center;padding:7px 12px;font-size:12px;font-weight:700}
-.test-mode-banner code{background:rgba(6,17,28,.75);padding:2px 6px;border-radius:4px;color:#fff}
-
-/* Shell & Right Dock */
-.shell{display:flex;flex-direction:row;min-height:calc(100vh - 110px);background:linear-gradient(90deg,rgba(7,19,31,.82),rgba(8,25,40,.67) 55%,rgba(7,19,31,.84))}
-.main{order:1;flex:1;min-width:0;padding:17px 20px 20px;position:relative}
-.left{order:2;width:112px;flex:0 0 112px;padding:16px 10px;background:rgba(5,15,25,.97);border-left:1px solid #315165;backdrop-filter:blur(26px);box-shadow:-12px 0 32px #0005}
-.lefthead{background:transparent;color:#7196aa;text-align:center;padding:7px 2px 13px;font-size:9px;font-weight:bold;letter-spacing:1.2px}
-.left .navitem{width:100%;min-height:82px;margin:5px 0;padding:9px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:23px;background:transparent;color:#91adbc;text-align:center;font-size:9px;line-height:1.25;cursor:pointer;transition:transform .18s,background .18s,border-color .18s,box-shadow .18s}
-.left .navitem:hover{transform:scale(1.045);background:rgba(28,58,76,.82);border-color:#31596d;color:#d9f4fc}
-.left .navitem.selected{background:linear-gradient(145deg,rgba(31,111,143,.95),rgba(15,57,78,.97));border:1px solid #4ab9dc;color:#e9fbff;box-shadow:0 5px 18px #0bb9e333,inset 0 1px #ffffff22;font-weight:700}
+.shell{flex-direction:row}
+.main{order:1;min-width:0}
+.left{order:2;width:112px;flex:0 0 112px;padding:16px 10px;background:rgba(5,15,25,.97)!important;border-left:1px solid #315165;border-right:0;backdrop-filter:blur(26px);box-shadow:-12px 0 32px #0005;}
+.lefthead{background:transparent;color:#7196aa;border:0;text-align:center;padding:7px 2px 13px;font-size:9px;letter-spacing:1.2px}
+.left .navitem{width:100%;min-height:82px;margin:5px 0;padding:9px 4px;display:flex;flex-direction:column;justify-content:center;gap:7px;border:1px solid transparent;border-radius:23px;background:transparent;color:#91adbc;text-align:center;font-size:9px;line-height:1.25;letter-spacing:0;transition:transform .18s,background .18s,border-color .18s,box-shadow .18s}
+.left .navitem:hover{transform:scale(1.045);background:rgba(28,58,76,.82);border-color:#31596d}
+.left .navitem.selected{background:linear-gradient(145deg,rgba(31,111,143,.95),rgba(15,57,78,.97));border:1px solid #4ab9dc;color:#e9fbff;box-shadow:0 5px 18px #0bb9e333,inset 0 1px #ffffff22}
 .left .navico{width:48px;height:48px;display:grid;place-items:center;border-radius:17px;background:linear-gradient(145deg,#1e4259,#10283b);border:1px solid #39647a;color:#75cce5;font-size:21px;box-shadow:0 4px 10px #0005,inset 0 1px #ffffff12}
 .left .navitem.selected .navico{background:linear-gradient(145deg,#32b8d9,#1679a2);border-color:#91eaff;color:#fff;box-shadow:0 0 20px #38c8ed55}
-.left .navitem span:not(.navico){opacity:0;max-height:0;overflow:hidden;transition:opacity .16s ease,max-height .16s ease}
-.left .navitem:hover span:not(.navico),.left .navitem.selected span:not(.navico){opacity:1;max-height:2.6em}
-.leftnote{margin:14px 0 0;padding:9px 7px;background:rgba(9,25,38,.98);border:1px solid #2b4b60;border-radius:17px;color:#92adbb;font-size:9px;line-height:1.65;overflow-wrap:anywhere}
-.leftnote b{color:#b8d6e4}
-
-/* Page & Cards */
-.page{display:none;color:#d7e5ee}.page.active{display:block}
-.screenhead{height:43px;border-bottom:1px solid #244052;display:flex;align-items:center;padding:0 2px;margin-bottom:14px}
-.screenhead strong{font-size:15px;color:#e5f2f8}
-.screenhead span{margin-left:auto;color:#6f91a4;font-size:10px}
-
-.summary{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:13px}
-.stat{background:linear-gradient(145deg,#132638,#102130);border:1px solid #294457;border-radius:7px;min-height:82px;padding:12px 14px;box-shadow:0 7px 18px #0003,inset 0 1px #ffffff08;position:relative;overflow:hidden;backdrop-filter:blur(7px)}
-.stat:after{content:"";position:absolute;right:0;top:0;width:48px;height:2px;background:#3bc9e8;opacity:.8}
-.stat label{display:block;color:#7795a7;font-size:10px;margin-bottom:6px}
-.stat strong{color:#e6f7fc;font-size:23px;font-weight:700}
-.stat em{font-style:normal;color:#83a5b7;font-size:11px;margin-left:3px}
-.stat .sub{display:block;margin-top:4px;font-size:10px;color:#86a6b8}
-.statusbox{display:inline-block;background:#103a36;border:1px solid #1d806b;color:#55e0b2;border-radius:4px;padding:5px 10px;font-size:11px;font-weight:700}
-.statusbox.warn{background:#45351c;border-color:#8e6a2d;color:#f3c66c}
-.statusbox.bad{background:#48232c;border-color:#91404c;color:#ff8793}
-
-.upper{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:13px;margin-bottom:13px;align-items:stretch}
-.analytics-3col{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-bottom:13px;align-items:stretch}
-.mini-live-chart{height:200px}
-.mini-live-chart svg{width:100%;height:100%;display:block;border:1px solid #2c4c60;border-radius:6px;background:#0b1926}
-.box{background:#102131;border:1px solid #294457;border-radius:7px;overflow:hidden;box-shadow:0 8px 22px #0003;min-width:0;backdrop-filter:blur(7px)}
-.boxtitle{height:38px;background:linear-gradient(90deg,#172f42,#122637);color:#d9eaf2;border-bottom:1px solid #29475b;display:flex;align-items:center;padding:0 13px;font-weight:bold;font-size:11px;gap:8px}
-.boxtitle small{margin-left:auto;color:#6793aa;font-weight:normal;font-size:10px}
-.inner{padding:11px}
-
-/* Weather */
-.weather-panel{min-height:270px}
-.weather-loading,.weather-error{display:grid;place-items:center;min-height:240px;color:#89a5b5;font-size:12px;text-align:center}
-.weather-current{display:grid;grid-template-columns:1fr 1.25fr;gap:12px;padding:7px 5px 14px;border-bottom:1px solid #244052}
-.weather-place{color:#8aa7b8;font-size:10px}
-.weather-symbol{font-size:34px;line-height:1.1;margin:5px 0}
-.weather-condition{font-size:12px;font-weight:700;color:#cde4f0}
-.weather-temp{font-size:38px;line-height:1.1;font-weight:700;color:#e6f7fc}
-.weather-current-meta{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
-.weather-metric{padding:7px;border:1px solid #254356;border-radius:7px;background:#0d1e2d}
-.weather-metric small{display:block;font-size:9px;color:#7f9bad;margin-bottom:3px}
-.weather-metric strong{font-size:12px;color:#dceef7}
-.rain-forecast-title{display:flex;justify-content:space-between;margin:12px 1px 8px;color:#8aa8b9;font-size:10px;font-weight:700}
-.rain-forecast{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
-.rain-hour{padding:7px 4px 6px;text-align:center;border:1px solid #254356;border-radius:7px;background:#0d1e2d}
-.rain-hour time{display:block;color:#829fae;font-size:9px}
-.rain-hour .rain-percent{display:block;margin:6px 0 3px;color:#57d1f0;font-size:11px;font-weight:700}
-.rain-bar-track{height:30px;display:flex;align-items:end;justify-content:center}
-.rain-bar{width:11px;min-height:3px;border-radius:5px 5px 2px 2px;background:linear-gradient(#57c7e8,#2486b4)}
-.rain-hour .rain-amount{display:block;margin-top:4px;color:#7f9bad;font-size:9px}
-.weather-credit{margin-top:8px;text-align:right;color:#688698;font-size:9px}
-.weather-credit a{color:#7eb6ce;text-decoration:underline}
-
-/* Featured Live Chart */
-.featured-level-metrics{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:1px 0 8px;color:#9bb6c6;font-size:11px}
-.featured-level-metrics strong{font-size:24px;color:#58d8f7}
-.featured-level-metrics strong small{font-size:12px;color:#9bb6c6}
-.overview-featured-chart{height:230px}
-.overview-featured-chart svg{width:100%;height:100%;display:block;border:1px solid #2c4c60;border-radius:6px;background:#0b1926}
-.detail-legend{display:flex;gap:14px;flex-wrap:wrap;padding-top:8px;color:#8aa7b8;font-size:10px}
-.detail-legend i{display:inline-block;width:15px;margin:0 5px 2px 0;vertical-align:middle;border-top:2px solid #48c8ee}
-.detail-legend .legend-ai{border-color:#ff6475}
-.detail-legend .legend-warn{border-color:#f3bd55;border-top-style:dashed}
-.detail-legend .legend-danger{border-color:#ff6475;border-top-style:dashed}
-
-/* Lower 3 Panels */
-.lower{display:grid;grid-template-columns:1.2fr 1.1fr .85fr;gap:13px}
-.table{width:100%;border-collapse:collapse;background:#0d1c29;color:#c5d8e2;font-size:11px}
-.table th{background:#1b3548;color:#8eafc0;border:1px solid #294457;padding:8px 7px;text-align:left;font-size:10px}
-.table td{background:#102333;color:#c4d7e1;border:1px solid #203b4e;padding:8px 7px}
-.table tr:nth-child(even) td{background:#122a3b}
-.pill{display:inline-block;border-radius:3px;border:1px solid transparent;padding:3px 7px;font-size:10px;font-weight:700}
-.ok{background:#103b35;color:#5ce0b2;border-color:#1e725f}
-.warn{background:#45351c;color:#f3c66c;border-color:#8e6a2d}
-.bad{background:#48232c;color:#ff8793;border-color:#91404c}
-.live-tag{display:inline-block;padding:1px 6px;border-radius:99px;background:#103b35;border:1px solid #35d6a0;color:#5ce0b2;font-size:9px;font-weight:700;margin-right:4px}
-
-.alarm{display:flex;gap:8px;align-items:center;padding:9px 11px;border-bottom:1px solid #203b4e;background:#102333}
-.alarm:nth-child(odd){background:#132a3a}
-.alarm .sev{width:4px;align-self:stretch;border-radius:4px;background:#ff6475;box-shadow:0 0 8px #ff647566;flex-shrink:0}
-.alarm .sev.y{background:#f3bd55;box-shadow:0 0 8px #f3bd5544}
-.alarm b{display:block;color:#e2edf3;font-size:11px;margin-bottom:2px}
-.alarm small{color:#89a5b5;font-size:10px}
-.alarm .alarm-right{margin-left:auto;display:flex;align-items:center;gap:8px;flex-shrink:0}
-.alarm time{color:#7895a6;font-size:10px;white-space:nowrap}
-.ack-btn{background:#19425a;border:1px solid #3c89ad;color:#d6f5ff;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer}
-.ack-btn:hover{background:#236182}
-
-.healthrow{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;border-bottom:1px solid #203b4e;background:#102333;color:#b9ced9;font-size:11px}
-.healthrow:nth-child(even){background:#132a3a}
-
-/* Level Trends Page */
-#level.level-scenic-background{position:relative;isolation:isolate;min-height:calc(100vh - 150px);padding:12px;border:1px solid #315368;border-radius:9px;background:linear-gradient(115deg,rgba(8,25,39,.72),rgba(8,25,39,.82)),url('https://images.unsplash.com/photo-1774241794619-4dd2d32bbd66?auto=format&fit=crop&fm=jpg&q=85&w=2400') center 53%/cover fixed}
-.level-summary{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 11px}
-.level-summary-pill{padding:6px 12px;border:1px solid #38657f;border-radius:99px;background:rgba(12,30,45,.9);color:#cde8f5;font-size:11px;font-weight:700}
-.level-dashboard{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(340px,1fr);gap:12px;align-items:stretch}
-.level-node-box{display:flex;flex-direction:column;min-width:0}
-.level-node-box>.inner{display:flex;flex:1;min-height:0}
-.level-node-grid{display:grid;flex:1;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:9px;align-content:stretch}
-.level-side-stack{display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;min-width:0}
-.level-side-stack>.box{min-width:0;margin:0}
-.level-weather-box .weather-panel{min-height:175px}
-.level-weather-box .weather-current{grid-template-columns:.75fr 1.25fr;gap:8px;padding:5px 4px 8px}
-.level-weather-box .weather-symbol{font-size:24px;margin:2px 0}
-.level-weather-box .weather-temp{font-size:28px}
-.level-weather-box .weather-current-meta{gap:4px;margin-top:5px}
-.level-weather-box .weather-metric{padding:5px}
-.level-weather-box .rain-forecast-title{margin:6px 1px 5px;font-size:9px}
-.level-weather-box .rain-forecast{gap:3px}
-.level-weather-box .rain-hour{padding:4px 2px}
-.level-weather-box .rain-bar-track{height:18px}
-.level-node-card{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 8px;padding:10px;min-height:78px;border:1px solid #28475c;border-radius:7px;background:#0e2130;text-align:left;cursor:pointer;transition:.16s;color:#d7e8f2}
-.level-node-card:hover{transform:translateY(-2px);border-color:#55b6d6}
-.level-node-card.selected{border-color:#48c8ee;background:#133349;box-shadow:0 0 0 2px #48c8ee33}
-.node-status-dot{width:8px;height:8px;border-radius:50%;grid-row:span 2;display:inline-block}
-.node-status-normal{background:#35d6a0}.node-status-warn{background:#f3bd55}.node-status-danger{background:#ff6475}
-.level-node-name{font-size:11px;font-weight:700;color:#e4f4fc}
-.level-node-reading{font-size:10px;color:#8ba7b8}
-.sparkline{display:block;width:100%;height:24px;grid-column:1/-1;margin-top:2px}
-.detail-node-headline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px;color:#a5bfce;font-size:11px}
-.detail-node-headline strong{font-size:22px;color:#58d8f7}
-.level-detail-chart{height:300px}
-.level-detail-chart svg{width:100%;height:100%;display:block;border:1px solid #2c4c60;border-radius:6px;background:#0b1926}
-
-/* Maps */
-.samcheok-map-box{margin-bottom:12px}
-#samcheok-map,#samcheok-alarm-map{width:100%;height:370px;border:1px solid #31566d;border-radius:5px;background:#152a39;z-index:1}
-#samcheok-map .leaflet-popup-content-wrapper,#samcheok-map .leaflet-popup-tip,#samcheok-alarm-map .leaflet-popup-content-wrapper,#samcheok-alarm-map .leaflet-popup-tip{background:#102333;color:#dcecf4}
-.map-caption{padding-top:7px;color:#86a2b2;font-size:10px}
-.node-label{background:rgba(6,18,29,.92);border:1px solid #4c849c;border-radius:5px;color:#e8f8ff;font:700 10px "Malgun Gothic",sans-serif;padding:2px 6px}
-
-.footer{margin-top:12px;background:#091724;border:1px solid #20394b;color:#648497;border-radius:4px;padding:7px 10px;display:flex;justify-content:space-between;font-size:10px}
-
-@media(max-width:1100px){.summary{grid-template-columns:repeat(3,1fr)}.upper,.lower,.level-dashboard,.analytics-3col{grid-template-columns:1fr}.level-node-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:700px){.left{width:74px;flex-basis:74px;padding:10px 4px}.left .navitem{min-height:66px}.left .navico{width:38px;height:38px;font-size:18px}.leftnote{display:none}.summary{grid-template-columns:repeat(2,1fr)}.main{padding:10px}}
+.leftnote{margin:14px 0 0;padding:9px 7px;background:rgba(9,25,38,.98);border:1px solid #2b4b60;border-radius:17px;color:#92adbb;font-size:8px;line-height:1.65;overflow-wrap:anywhere}
+@media(max-width:850px){.left{width:88px;flex-basis:88px;padding:12px 6px}.left .navitem{min-height:72px}.left .navico{width:42px;height:42px;border-radius:15px}.leftnote{font-size:7px}}
+@media(max-width:700px){.toolbar{justify-content:flex-start;overflow-x:auto;padding:0 10px}.tool{flex:0 0 auto;border-radius:15px;padding:8px 12px}.left{width:76px;flex-basis:76px;padding:10px 4px}.left .navitem{min-height:67px;font-size:8px}.left .navico{width:38px;height:38px;border-radius:14px;font-size:18px}.leftnote{display:none}.main{padding:8px}}
 </style>
-</head>
-<body data-device-id="{{ default_device_id }}">
+<style>
+.logo.samcheok-mark{width:42px;height:42px;display:grid;place-items:center;padding:4px;border-radius:12px;background:linear-gradient(145deg,#123247,#0b2030);border:1px solid #3e8cac;box-shadow:0 0 18px #27bde533,inset 0 1px #ffffff22;}
+.logo.samcheok-mark svg{display:block;width:100%;height:100%;overflow:visible;}
+</style>
+<style>
+/* Familiar Korean system typography */
+html,body,button,input,select,textarea{font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",Arial,sans-serif!important;letter-spacing:0!important;}
+.brand{letter-spacing:.25px!important}.brand small{letter-spacing:.7px!important}
+.topright{letter-spacing:0!important}.boxtitle,.screenhead strong{letter-spacing:0!important}
+</style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<style>
+.samcheok-map-box{margin-bottom:12px}
+#samcheok-map{width:100%;height:390px;border:1px solid #31566d;border-radius:5px;background:#152a39;z-index:1}
+#samcheok-map .leaflet-control-attribution{font-size:9px}
+#samcheok-map .leaflet-popup-content-wrapper,#samcheok-map .leaflet-popup-tip{background:#102333;color:#dcecf4}
+.map-caption{padding-top:7px;color:#86a2b2;font-size:9px;letter-spacing:0}
+.node-label{background:rgba(6,18,29,.92);border:1px solid #4c849c;border-radius:5px;color:#e8f8ff;font:700 9px "Malgun Gothic",sans-serif;box-shadow:0 2px 6px #0008;padding:2px 5px}.leaflet-tooltip-top.node-label:before{border-top-color:#4c849c}@media(max-width:700px){ #samcheok-map{height:300px}}
+</style>
+<style>
+/* Right menu labels reveal on hover */
+.left .navitem span:not(.navico){opacity:0;max-height:0;overflow:hidden;transition:opacity .16s ease,max-height .16s ease;}
+.left .navitem:hover span:not(.navico),.left .navitem:focus-visible span:not(.navico){opacity:1;max-height:2.5em;}
+</style><style>
+#level.level-scenic-background{position:relative;isolation:isolate;min-height:calc(100vh - 140px);padding:12px;border:1px solid #315368;border-radius:9px;background:linear-gradient(115deg,rgba(8,25,39,.46),rgba(8,25,39,.58)),url('https://images.unsplash.com/photo-1774241794619-4dd2d32bbd66?auto=format&fit=crop&fm=jpg&q=85&w=2400') center 58%/cover fixed;}
+#level.level-scenic-background .box{background:rgba(247,250,252,.88);backdrop-filter:blur(2px);}
+#level.level-scenic-background .trend{background:rgba(247,250,252,.68);}
+#level.level-scenic-background .trend svg>rect:first-child{fill:rgba(247,250,252,.68);}
+@media(max-width:700px){ #level.level-scenic-background{padding:7px;background-attachment:scroll;}}
+</style><style>
+.overview-trend-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.trend-node-card{min-width:0;padding:7px 8px;border:1px solid #e2e9ee;border-radius:7px;background:#fbfdfe;text-align:left;cursor:pointer;transition:.16s}
+.trend-node-card:hover,.level-node-card:hover{transform:translateY(-2px);border-color:#55b6d6;box-shadow:0 5px 14px #18394d18}
+.trend-node-top{display:flex;align-items:center;justify-content:space-between;font-size:10px;font-weight:700;color:#2c4959}.trend-node-value{font-size:11px;color:#1b526f;font-weight:700}
+.sparkline{display:block;width:100%;height:30px;margin-top:3px}.sparkline path{fill:none;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}.sparkline circle{r:2.5}
+.trend-footnote{padding:8px 2px 0;color:#84939d;font-size:9px}
+.level-scenic-background .level-summary{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 11px}.level-summary-pill{padding:7px 11px;border:1px solid #ffffff80;border-radius:99px;background:#ffffffdc;color:#365160;font-size:11px;font-weight:650;box-shadow:0 3px 10px #10293a18}
+.level-dashboard{display:grid;grid-template-columns:minmax(280px,.82fr) minmax(440px,1.6fr);gap:11px}
+.level-node-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.level-node-card{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:5px 8px;padding:8px;border:1px solid #e1e9ee;border-radius:7px;background:#fbfdfee8;text-align:left;cursor:pointer;transition:.16s}
+.level-node-card.selected{border-color:#168bb8;background:#e9f7fd;box-shadow:0 0 0 2px #39add322}
+.node-status-dot{width:8px;height:8px;border-radius:50%;grid-row:span 2}.node-status-normal{background:#2aa778}.node-status-warn{background:#dfa631}.node-status-danger{background:#d34b55}
+.level-node-name{font-size:10px;font-weight:750;color:#294859}.level-node-reading{font-size:10px;color:#617784}
+.level-node-card .sparkline{grid-column:1/-1;height:24px;margin:1px 0 0}
+.level-dashboard .boxtitle{display:flex;align-items:center;gap:12px}.range-tabs{display:flex;gap:3px;margin-left:auto}
+.range-tab{padding:5px 9px;border:1px solid #d5e1e8;border-radius:6px;background:#fff;color:#687d89;font-size:9px;cursor:pointer}.range-tab.active{background:#e7f5fb;border-color:#83c7df;color:#106e9d;font-weight:700}
+.detail-node-headline{display:flex;align-items:center;gap:10px;margin:0 0 8px;color:#365160;font-size:11px}.detail-node-headline strong{font-size:23px;color:#1b526f}
+.level-detail-chart{height:335px}.level-detail-chart svg{width:100%;height:100%;display:block;border:1px solid #dce6ec;border-radius:6px;background:#ffffffbc}.level-detail-chart text{font-family:"Segoe UI","Malgun Gothic",sans-serif}
+.detail-legend{display:flex;gap:15px;flex-wrap:wrap;padding-top:8px;color:#607582;font-size:9px}.detail-legend i{display:inline-block;width:15px;margin:0 5px 2px 0;vertical-align:middle;border-top:2px solid #147ca8}
+.detail-legend .legend-warn{border-color:#d5a035;border-top-style:dashed}.detail-legend .legend-danger{border-color:#d34b55;border-top-style:dashed}
+@media(max-width:1100px){.overview-trend-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.level-dashboard{grid-template-columns:1fr}.level-node-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:700px){.overview-trend-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.trend-node-card{padding:6px}.level-node-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.level-detail-chart{height:260px}.range-tab{padding:5px 6px}.level-dashboard{grid-template-columns:minmax(0,1fr)}}
+</style><style>
+#overview .overview-upper{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch}
+#overview .weather-box,#overview .featured-level-box{min-width:0}
+.weather-panel{min-height:280px}
+.weather-loading,.weather-error{display:grid;place-items:center;min-height:250px;color:#738792;font-size:12px}
+.weather-current{display:grid;grid-template-columns:1fr 1.25fr;gap:12px;padding:7px 5px 15px;border-bottom:1px solid #e5ecf0}
+.weather-place{color:#70838f;font-size:10px}.weather-symbol{font-size:34px;line-height:1.1;margin:5px 0}
+.weather-condition{font-size:12px;font-weight:700;color:#395667}.weather-temp{font-size:39px;line-height:1.1;font-weight:700;letter-spacing:-1.5px;color:#1d4358}
+.weather-current-meta{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.weather-metric{padding:7px;border:1px solid #e6edf1;border-radius:7px;background:#f8fafb}
+.weather-metric small{display:block;font-size:9px;color:#8798a2;margin-bottom:4px}.weather-metric strong{font-size:12px;color:#365565}
+.rain-forecast-title{display:flex;justify-content:space-between;margin:12px 1px 8px;color:#526a78;font-size:10px;font-weight:700}
+.rain-forecast{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.rain-hour{padding:7px 4px 6px;text-align:center;border:1px solid #e7edf1;border-radius:7px;background:#fbfcfd}
+.rain-hour time{display:block;color:#81939e;font-size:9px}.rain-hour .rain-percent{display:block;margin:6px 0 3px;color:#227ea5;font-size:11px;font-weight:700}
+.rain-bar-track{height:30px;display:flex;align-items:end;justify-content:center}.rain-bar{width:11px;min-height:3px;border-radius:5px 5px 2px 2px;background:linear-gradient(#57c7e8,#2486b4)}
+.rain-hour .rain-amount{display:block;margin-top:4px;color:#758893;font-size:8px}
+.weather-credit{margin-top:8px;text-align:right;color:#91a0a9;font-size:8px}.weather-credit a{color:#668391;text-decoration:underline}
+.featured-level-metrics{display:flex;align-items:center;gap:8px;margin:1px 0 4px;color:#637985;font-size:10px}
+.featured-level-metrics strong{font-size:26px;letter-spacing:-.5px;color:#1b526f}.featured-level-metrics strong small{font-size:12px}
+.featured-level-metrics .node-status-dot{grid-row:auto}
+.overview-featured-chart{height:240px}.overview-featured-chart svg{width:100%;height:100%;display:block;border:1px solid #dce6ec;border-radius:6px}
+@media(max-width:1050px){ #overview .overview-upper{grid-template-columns:1fr}}
+@media(max-width:700px){.weather-panel{min-height:0}.weather-current{grid-template-columns:.85fr 1.15fr}.weather-temp{font-size:33px}.rain-forecast{gap:3px}.rain-hour{padding:6px 2px}.overview-featured-chart{height:220px}.featured-level-metrics{gap:6px}}
+</style><style>
+#overview .overview-analytics{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+#overview .overview-analytics>.box{min-width:0}
+.live-chart-metrics{display:flex;align-items:center;gap:12px;min-height:43px;margin:0 1px 7px;color:#667b87;font-size:10px}
+.live-chart-metrics>strong{font-size:26px;letter-spacing:-.7px;color:#1c4c66}
+.live-chart-metrics>strong small{font-size:12px;letter-spacing:0}
+.live-chart-metrics>#liveDepthTime,#liveAiAverage{margin-left:auto;text-align:right}
+.live-chart{height:370px}
+.live-chart svg{display:block;width:100%;height:100%;border:1px solid #dce6ec;border-radius:6px;background:#fbfdfe}
+.live-chart-empty{display:grid;place-content:center;min-height:100%;padding:24px;text-align:center;color:#7d909b;font-size:12px;background:linear-gradient(135deg,#f9fbfc,#f1f6f9);border:1px dashed #cad9e2;border-radius:6px}
+.live-chart text{font-family:"Segoe UI","Malgun Gothic",sans-serif}
+.detail-legend .legend-average{border-color:#8b6bd6;border-top-style:dashed}
+.detail-legend .legend-ai{border-color:#8b6bd6}
+.level-weather-box{margin-bottom:11px}
+.level-weather-box .weather-panel{min-height:230px}
+@media(max-width:1150px){ #overview .overview-analytics{grid-template-columns:repeat(2,minmax(0,1fr))}#overview .ai-evaluation-box{grid-column:1/-1}}
+@media(max-width:700px){.live-chart{height:260px}.live-chart-metrics{gap:7px;flex-wrap:wrap}.live-chart-metrics>strong{font-size:22px}.live-chart-metrics>#liveDepthTime,#liveAiAverage{margin-left:auto}}
+</style><style>.combined-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.combined-lists>.box{min-width:0}@media(max-width:900px){.combined-lists{grid-template-columns:1fr}}</style><style>
+#level .level-summary{margin:0 0 11px}
+#level .level-layout-rebalanced{grid-template-columns:minmax(0,2fr) minmax(340px,1fr);gap:12px;align-items:stretch}
+#level .level-node-box{display:flex;flex-direction:column;min-width:0}
+#level .level-node-box>.inner{display:flex;flex:1;min-height:0}
+#level .level-node-grid{display:grid;flex:1;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:9px;align-content:stretch}
+#level .level-node-card{min-height:78px;align-content:center;padding:10px}
+#level .level-side-stack{display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;min-width:0}
+#level .level-side-stack>.box{min-width:0;margin:0}
+#level .level-weather-box .weather-panel{min-height:190px}
+#level .level-weather-box .weather-current{grid-template-columns:.75fr 1.25fr;gap:8px;padding:5px 4px 8px}
+#level .level-weather-box .weather-symbol{font-size:25px;margin:2px 0}
+#level .level-weather-box .weather-temp{font-size:30px}
+#level .level-weather-box .weather-current-meta{gap:4px;margin-top:5px}
+#level .level-weather-box .weather-metric{padding:5px}
+#level .level-weather-box .weather-metric small{font-size:8px;margin-bottom:2px}
+#level .level-weather-box .weather-metric strong{font-size:10px}
+#level .level-weather-box .rain-forecast-title{margin:6px 1px 5px;font-size:9px}
+#level .level-weather-box .rain-forecast{gap:3px}
+#level .level-weather-box .rain-hour{padding:4px 2px}
+#level .level-weather-box .rain-hour .rain-percent{margin:3px 0 2px;font-size:9px}
+#level .level-weather-box .rain-bar-track{height:17px}
+#level .level-detail-chart{height:340px}
+@media(max-width:1100px){ #level .level-layout-rebalanced{grid-template-columns:minmax(0,1.7fr) minmax(310px,1fr)}}
+@media(max-width:850px){ #level .level-layout-rebalanced{grid-template-columns:1fr}#level .level-side-stack{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto;align-items:start}}
+@media(max-width:650px){ #level .level-side-stack{grid-template-columns:1fr}#level .level-node-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto}#level .level-node-card{min-height:70px;padding:8px}#level .level-detail-chart{height:280px}}
+</style><style>
+#testModeBanner{display:none;margin-bottom:10px;padding:9px 13px;border:1px solid #d5a035;border-radius:7px;background:rgba(69,53,28,.92);color:#ffe4a3;font-size:11px;font-weight:700;align-items:center;justify-content:space-between;gap:10px}
+#testModeBanner.active{display:flex}
+#overview .live-chart-metrics{color:#9bb6c5}
+#overview .live-chart-metrics>strong{color:#65dafa}
+#overview .detail-legend{color:#8faab9}
+.ack-btn{padding:3px 7px;border:1px solid #3c7b96;border-radius:4px;background:#14364a;color:#9ee8ff;font-size:9px;cursor:pointer}
+.ack-btn:hover{background:#1d506d;color:#fff}
+.lamp.warn{background:#f3bd55;box-shadow:0 0 0 3px #f3bd5522,0 0 10px #f3bd5566}
+.lamp.bad{background:#ff6475;box-shadow:0 0 0 3px #ff647522,0 0 10px #ff647566}
+.tool-link{text-decoration:none;display:inline-flex;align-items:center}
+</style></head>
+<body data-device-id="{{ default_device_id }}" data-second-device-id="esp32-drain-02">
 <canvas id="hydra-motion" aria-hidden="true"></canvas>
-
 <header class="top">
-  <div class="logo samcheok-mark" role="img" aria-label="삼척시 심벌마크" title="삼척시 심벌마크">
-    <svg viewBox="0 0 64 64" aria-hidden="true">
-      <defs>
-        <linearGradient id="sunrise" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd64d"/><stop offset="1" stop-color="#f26b35"/></linearGradient>
-        <linearGradient id="waves" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#45d6ee"/><stop offset="1" stop-color="#1675c5"/></linearGradient>
-      </defs>
-      <path d="M17 30a15 15 0 0 1 30 0" fill="url(#sunrise)"/>
-      <path d="M8 35c10-7 18-7 27 0s15 7 21 1" fill="none" stroke="url(#waves)" stroke-width="6" stroke-linecap="round"/>
-      <path d="M9 44c9-6 17-6 26 0s15 6 21 1" fill="none" stroke="url(#waves)" stroke-width="5.5" stroke-linecap="round"/>
-      <path d="M14 52c7-4 13-4 20 0s12 4 17 1" fill="none" stroke="url(#waves)" stroke-width="5" stroke-linecap="round"/>
-    </svg>
-  </div>
-  <div class="brand">
-    HYDRA / OPERATIONS
-    <small>SAMCHEOK DRAINAGE MONITORING &amp; AI ANOMALY DSS</small>
-  </div>
-  <div class="topright">
-    <span><i id="lampServer" class="lamp"></i><span id="txtServer">SERVER RUNNING</span></span>
-    <span><i id="lampMqtt" class="lamp warn"></i><span id="txtMqtt">MQTT 확인 중</span></span>
-    <span><i id="lampSensor" class="lamp warn"></i><span id="txtSensor">센서 대기</span></span>
-    <span id="topClock">-</span>
-    <b>OPERATOR</b>
-  </div>
+ <div class="logo samcheok-mark" role="img" aria-label="삼척시 심벌마크" title="삼척시 심벌마크"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="sunrise" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd64d"/><stop offset="1" stop-color="#f26b35"/></linearGradient><linearGradient id="waves" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#45d6ee"/><stop offset="1" stop-color="#1675c5"/></linearGradient></defs><path d="M17 30a15 15 0 0 1 30 0" fill="url(#sunrise)"/><path d="M8 35c10-7 18-7 27 0s15 7 21 1" fill="none" stroke="url(#waves)" stroke-width="6" stroke-linecap="round"/><path d="M9 44c9-6 17-6 26 0s15 6 21 1" fill="none" stroke="url(#waves)" stroke-width="5.5" stroke-linecap="round"/><path d="M14 52c7-4 13-4 20 0s12 4 17 1" fill="none" stroke="url(#waves)" stroke-width="5" stroke-linecap="round"/></svg></div><div class="brand">HYDRA / OPERATIONS<small>WATER INFRASTRUCTURE INTELLIGENCE · SAMCHEOK DISTRICT</small></div>
+ <div class="topright"><span><i id="hdrMqttLamp" class="lamp"></i><span id="hdrMqttTxt">MQTT CONNECTED</span></span><span><i id="hdrV4Lamp" class="lamp"></i><span id="hdrV4Txt">DB·AI v4 CHECKING</span></span><span id="hdrClock">--:--:--</span><b>OPERATOR</b></div>
 </header>
-
-<div class="toolbar">
-  <div class="toolbar-group">
-    <span style="color:#58d8f7;font-size:10px;font-weight:700;">관제 장치:</span>
-    <select id="deviceSelect" class="tool-select" onchange="switchActiveDevice(this.value)">
-      <option value="esp32-drain-01">배수로 #1 (esp32-drain-01)</option>
-      <option value="esp32-drain-02">배수로 #2 (esp32-drain-02)</option>
-    </select>
-    <span style="color:#7da2b6;font-size:10px;font-weight:700;margin-left:6px;">시연:</span>
-    <select id="streamMode" class="tool-select">
-      <option value="auto_cycle">전체 시나리오 자동 순환</option>
-      <option value="normal">정상 배수 유지</option>
-      <option value="rapid_rise">급격한 수위 상승</option>
-      <option value="drainage_delay">배수 지연 (정체)</option>
-      <option value="irregular">불규칙한 수위 변화</option>
-    </select>
-    <button id="toggleStreamBtn" class="tool" onclick="toggleAutoStream()">▶ 실시간 시연</button>
-    <button class="tool" onclick="triggerScenario('normal')">정상</button>
-    <button class="tool" onclick="triggerScenario('rapid_rise')">급상승</button>
-    <button class="tool" onclick="triggerScenario('drainage_delay')">배수지연</button>
-    <button class="tool" onclick="triggerScenario('irregular')">불규칙</button>
-    <button class="tool" onclick="triggerScenario('sensor_error')">센서오류</button>
-  </div>
-  <div class="toolbar-group">
-    <a class="tool" href="/classic">CLASSIC UI</a>
-    <button class="tool" onclick="window.print()">PRINT SCREEN</button>
-  </div>
-</div>
-
-<div id="testModeBanner" class="test-mode-banner" style="display:none;">
-  ⚠ 모의 테스트 모드(TEST MODE)가 활성화되어 있습니다 — 실제 ESP32 센서 수신이 무시되며, 30분 후 자동 해제됩니다. (해제: <code>dss-sim testmode off</code>)
-</div>
-
+<div class="toolbar"><a class="tool tool-link" href="/classic">CLASSIC UI</a><button class="tool" onclick="window.print()">PRINT SCREEN</button></div>
 <div class="shell">
-  <aside class="left">
-    <div class="lefthead">▣&nbsp; NAVIGATION</div>
-    <div class="navitem selected" onclick="showPage('overview')"><span class="navico">▦</span><span>종합 감시</span></div>
-    <div class="navitem" onclick="showPage('level')"><span class="navico">⌁</span><span>수위 트렌드</span></div>
-    <div class="navitem" onclick="showPage('alarm')"><span class="navico">⚑</span><span>경보 이력</span></div>
-    <div class="navitem" onclick="showPage('device')"><span class="navico">▤</span><span>장치 현황</span></div>
-    <div class="leftnote">
-      <b>실측 기준 (모형 #1)</b><br>
-      장치: {{ default_device_id }}<br>
-      높이: <span id="noteHeight">30</span> cm<br>
-      주의: <span id="noteWarn">15</span> cm<br>
-      위험: <span id="noteCrit">22</span> cm<br>
-      AI 기준: 65점 이상
-    </div>
-  </aside>
-
-  <main class="main">
-    <!-- 1. 종합 감시 화면 -->
-    <section id="overview" class="page active">
-      <div class="screenhead">
-        <strong>OVERVIEW · 삼척시 배수로 실시간 관제</strong>
-        <span id="lastUpdated">최종 수신 : -</span>
-      </div>
-
-      <div class="summary">
-        <div class="stat">
-          <label>현재 실측 수위 (LIVE)</label>
-          <strong id="kpiDepth">-</strong><em>cm</em>
-          <span class="sub" id="kpiRate">변화 속도: - cm/min</span>
-        </div>
-        <div class="stat">
-          <label>AI 이상 점수 (Isolation Forest)</label>
-          <strong id="kpiAiScore">-</strong><em>/ 100</em>
-          <span class="sub" id="kpiAiComp">AI 탐지 0건 / 임계값 0건</span>
-        </div>
-        <div class="stat">
-          <label>배수로 점검 필요성 (DSS)</label>
-          <div id="kpiDssBadge" class="statusbox">정상 운영</div>
-          <span class="sub" id="kpiDssSub">특이 배수 이상 징후 없음</span>
-        </div>
-        <div class="stat">
-          <label>통신 지연 / 누적 로그</label>
-          <strong id="kpiLatency">-</strong><em>ms</em>
-          <span class="sub" id="kpiTotalLogs">누적 0건 · 오류 0건</span>
-        </div>
-        <div class="stat">
-          <label>시스템 운전 상태</label>
-          <div id="kpiSysStatus" class="statusbox">● 정상 운전 중</div>
-          <span class="sub" id="kpiRssi">Wi-Fi RSSI: - dBm</span>
-        </div>
-      </div>
-
-      <div class="upper">
-        <div class="box">
-          <div class="boxtitle">삼척 날씨 · 강수 전망 <small>Open-Meteo 실시간</small></div>
-          <div class="inner">
-            <div id="weatherPanel" class="weather-panel"><div class="weather-loading">삼척 날씨 정보를 불러오는 중…</div></div>
-            <div class="weather-credit"><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · 삼척시 (37.45°N, 129.17°E)</div>
-          </div>
-        </div>
-        <div class="box">
-          <div class="boxtitle">
-            <span>실시간 수위 &amp; AI 이상 점수 추이</span>
-            <small id="featuredTitleMeta">{{ default_device_id }} · 0.5초 실시간 갱신</small>
-          </div>
-          <div class="inner">
-            <div id="overviewFeaturedMetrics" class="featured-level-metrics">데이터 수신 대기 중...</div>
-            <div id="overviewFeaturedChart" class="overview-featured-chart"></div>
-            <div class="detail-legend">
-              <span><i></i>실제 수심 (cm)</span>
-              <span><i class="legend-ai"></i>AI 이상 점수 (0~100)</span>
-              <span><i class="legend-warn"></i>주의 15cm</span>
-              <span><i class="legend-danger"></i>위험 22cm</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 조원 레이아웃 반영: 2개 배수로 수위 + AI 이상 평가 3열 동시 관제 -->
-      <div class="analytics-3col">
-        <div class="box">
-          <div class="boxtitle"><span><span class="live-tag">LIVE #1</span>노드 01 실시간 수위</span><small id="cardNode1Meta">esp32-drain-01</small></div>
-          <div class="inner">
-            <div id="cardNode1Metrics" class="featured-level-metrics">대기 중...</div>
-            <div id="cardNode1Chart" class="mini-live-chart"></div>
-          </div>
-        </div>
-        <div class="box">
-          <div class="boxtitle"><span><span class="live-tag">LIVE #2</span>노드 02 실시간 수위</span><small id="cardNode2Meta">esp32-drain-02</small></div>
-          <div class="inner">
-            <div id="cardNode2Metrics" class="featured-level-metrics">대기 중...</div>
-            <div id="cardNode2Chart" class="mini-live-chart"></div>
-          </div>
-        </div>
-        <div class="box">
-          <div class="boxtitle"><span>AI 이상 평가 (Isolation Forest)</span><small id="cardAiMeta">기준 65점</small></div>
-          <div class="inner">
-            <div id="cardAiMetrics" class="featured-level-metrics">대기 중...</div>
-            <div id="cardAiChart" class="mini-live-chart"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="lower">
-        <div class="box">
-          <div class="boxtitle">배수로별 현재 상태 <small>LIVE 실측 + 삼척 시범 구역</small></div>
-          <div class="inner" style="padding:0">
-            <table class="table">
-              <thead><tr><th>지점</th><th>수위(cm)</th><th>변화/AI</th><th>상태</th></tr></thead>
-              <tbody id="overviewNodesBody"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="box">
-          <div class="boxtitle">최근 경보 발생 내역 <small id="alertCountBadge">실시간 DB</small></div>
-          <div class="inner" id="overviewAlarmsBody" style="padding:0;max-height:260px;overflow-y:auto">
-            <div class="alarm"><small>발생한 경고가 없습니다.</small></div>
-          </div>
-        </div>
-
-        <div class="box">
-          <div class="boxtitle">시스템 통신 상태 <small>Raspberry Pi 4 · Ubuntu</small></div>
-          <div class="inner" style="padding:0">
-            <div class="healthrow"><span>ESP32 센서 노드 (HC-SR04P)</span><b id="healthEsp" class="pill warn">확인 중</b></div>
-            <div class="healthrow"><span>MQTT Broker (Mosquitto)</span><b id="healthMqtt" class="pill ok">CONNECTED</b></div>
-            <div class="healthrow"><span>Database (<span id="healthDbName">MariaDB</span>)</span><b class="pill ok">RUNNING</b></div>
-            <div class="healthrow"><span>AI 모듈 (Isolation Forest)</span><b class="pill ok">ACTIVE</b></div>
-            <div class="healthrow"><span>DB·AI v4 Fusion (:8088)</span><b id="healthV4" class="pill warn">대기 중</b></div>
-            <div class="healthrow"><span>v4 판정 (A/B/C → Fusion)</span><b id="healthV4Fusion" class="pill ok">-</b></div>
-            <div class="healthrow"><span>Flask / Gunicorn Web</span><b class="pill ok">RUNNING</b></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 2. 수위 트렌드 (조원 3922d72 재배치 레이아웃 반영) -->
-    <section id="level" class="page level-scenic-background">
-      <div class="screenhead">
-        <strong>수위 &amp; AI 트렌드 상세</strong>
-        <span>실측 노드(LIVE 2개소) 및 삼척 시범 지점 비교</span>
-      </div>
-      <div class="level-summary" id="levelSummary"></div>
-      <div class="level-dashboard">
-        <div class="box level-node-box">
-          <div class="boxtitle">지점별 추이 <small>클릭하여 상세 보기</small></div>
-          <div class="inner"><div id="levelNodeGrid" class="level-node-grid"></div></div>
-        </div>
-        <div class="level-side-stack">
-          <div class="box level-weather-box">
-            <div class="boxtitle">삼척 날씨 · 강수 전망 <small>삼척시</small></div>
-            <div class="inner">
-              <div id="weatherPanelLevel" class="weather-panel"><div class="weather-loading">삼척 날씨 정보를 불러오는 중…</div></div>
-            </div>
-          </div>
-          <div class="box">
-            <div class="boxtitle"><span id="detailChartTitle">지점 상세 추이</span><small id="detailSubtitle">실시간</small></div>
-            <div class="inner">
-              <div id="detailNodeHeadline" class="detail-node-headline"></div>
-              <div id="levelDetailChart" class="level-detail-chart"></div>
-              <div class="detail-legend">
-                <span><i></i>수위 (cm)</span>
-                <span><i class="legend-ai"></i>AI 이상 점수</span>
-                <span><i class="legend-warn"></i>주의 기준</span>
-                <span><i class="legend-danger"></i>위험 기준</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3. 경보 발생 이력 -->
-    <section id="alarm" class="page">
-      <div class="screenhead">
-        <strong>⚑ 경보 발생 이력 / ALARM LOG</strong>
-        <span>MariaDB 실시간 경고 · 확인 처리 지원</span>
-      </div>
-      <div class="box samcheok-map-box">
-        <div class="boxtitle">삼척시 위성 지도 / 경보 노드 <small>ALARM NODE LOCATIONS</small></div>
-        <div class="inner">
-          <div id="samcheok-alarm-map" role="application" aria-label="삼척시 경보 노드 위성 지도"></div>
-          <div class="map-caption">LIVE 실측 노드(삼척 배수로 모형 #1) 및 삼척시 시범 구역 12개소</div>
-        </div>
-      </div>
-      <div class="box">
-        <div class="boxtitle">경보 전체 목록 <small>최근 25건</small></div>
-        <div class="inner" style="overflow-x:auto">
-          <table class="table">
-            <thead><tr><th>발생 시각</th><th>유형</th><th>등급</th><th>내용 (DSS 권고)</th><th>수위 / AI점수</th><th>처리</th></tr></thead>
-            <tbody id="alarmTableBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- 4. 장치 통신 현황 -->
-    <section id="device" class="page">
-      <div class="screenhead">
-        <strong>▤ 장치 통신 현황 &amp; 최근 측정 로그</strong>
-        <span>NETWORK &amp; SENSOR TELEMETRY</span>
-      </div>
-      <div class="box samcheok-map-box">
-        <div class="boxtitle">삼척시 위성 지도 <small>SAMCHEOK SATELLITE VIEW</small></div>
-        <div class="inner">
-          <div id="samcheok-map" role="application" aria-label="삼척시 위성 지도"></div>
-          <div class="map-caption">실시간 ESP32-HC-SR04P 센서 노드 연동 상태</div>
-        </div>
-      </div>
-      <div class="box" style="margin-bottom:12px">
-        <div class="boxtitle">실시간 장치 연결 현황</div>
-        <div class="inner" style="overflow-x:auto">
-          <table class="table">
-            <thead><tr><th>장치 ID</th><th>설치 위치</th><th>MQTT 상태</th><th>Wi-Fi RSSI</th><th>평균 지연</th><th>최근 수신</th></tr></thead>
-            <tbody id="deviceTableBody"></tbody>
-          </table>
-        </div>
-      </div>
-      <div class="box">
-        <div class="boxtitle">최근 측정 데이터 로그 <small>최근 20건</small></div>
-        <div class="inner" style="overflow-x:auto">
-          <table class="table">
-            <thead><tr><th>측정 시각</th><th>시퀀스</th><th>거리(cm)</th><th>수심(cm)</th><th>속도(cm/m)</th><th>AI 점수</th><th>상태</th></tr></thead>
-            <tbody id="logsTableBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <div class="footer">
-      <span>HYDRA COMMAND SUITE · SAMCHEOK DRAINAGE DSS (P3L Ubuntu IoT·AI)</span>
-      <span id="footerBackend">DB: 확인 중 · USER: OPERATOR</span>
-    </div>
-  </main>
+<aside class="left">
+ <div class="lefthead">▣&nbsp; NAVIGATION</div>
+ <div class="navitem selected" onclick="showPage('overview')"><span class="navico">▦</span><span>종합 감시 화면</span></div>
+ <div class="navitem" onclick="showPage('level')"><span class="navico">⌁</span><span>수위 트렌드</span></div>
+ <div class="navitem" onclick="showPage('alarm')"><span class="navico">⚑</span><span>경보·장치 통합 현황</span></div>
+ <div class="leftnote"><b>운영 정보</b><br>관리 구역 : 삼척시 시범 구역<br>등록 지점 : 12 개소<br>측정 주기 : 1 sec<br>시스템 모드 : AUTO<br><br><b>알림 기준</b><br>정상 : 0–49 cm<br>주의 : 50–69 cm<br>위험 : 70 cm 이상</div>
+</aside>
+<main class="main">
+<div id="testModeBanner"><span>⚠ 테스트(시뮬레이션) 모드 활성화 중 — 실제 ESP32 센서 데이터가 필터링될 수 있습니다.</span><span>AUTO-TTL 30분</span></div>
+<section id="overview" class="page active">
+ <div class="upper overview-analytics">
+ <div class="box"><div class="boxtitle"><span>실제 센서 수위 · 노드 01</span><small id="sensorChartStatus">서버 측정값 연결 대기</small></div><div class="inner"><div class="live-chart-metrics"><strong id="liveDepthValue">--<small> cm</small></strong><span id="liveDepthState" class="statusbox">측정 대기</span><span id="liveDepthTime">최근 수신 대기</span></div><div id="overviewSensorChart" class="live-chart"></div><div class="detail-legend"><span><i class="legend-current"></i>센서 수위</span><span><i class="legend-average"></i>최근 6회 평균</span><span><i class="legend-warn"></i>주의 기준</span><span><i class="legend-danger"></i>위험 기준</span></div></div></div>
+ <div class="box"><div class="boxtitle"><span>실제 센서 수위 · 노드 02</span><small id="sensorChartStatus2">서버 측정값 연결 대기</small></div><div class="inner"><div class="live-chart-metrics"><strong id="liveDepthValue2">--<small> cm</small></strong><span id="liveDepthState2" class="statusbox">측정 대기</span><span id="liveDepthTime2">최근 수신 대기</span></div><div id="overviewSensorChart2" class="live-chart"></div><div class="detail-legend"><span><i class="legend-current"></i>센서 수위</span><span><i class="legend-average"></i>최근 6회 평균</span><span><i class="legend-warn"></i>주의 기준</span><span><i class="legend-danger"></i>위험 기준</span></div></div></div>
+ <div class="box ai-evaluation-box"><div class="boxtitle"><span>AI 평균·이상 평가</span><small>수위 추세와 AI 이상 점수</small></div><div class="inner"><div class="live-chart-metrics"><strong id="liveAiValue">--<small> / 100</small></strong><span id="liveAiState" class="statusbox">평가 대기</span><span id="liveAiAverage">평균 수위 -- cm</span></div><div id="overviewAiChart" class="live-chart"></div><div class="detail-legend"><span><i class="legend-ai"></i>AI 이상 점수</span><span><i class="legend-danger"></i>이상 판정 기준 65</span></div></div></div>
+ </div>
+ <div class="summary">
+  <div class="stat"><label>등록 배수로 지점</label><strong id="kpiTotal">12<em>EA</em></strong></div>
+  <div class="stat"><label>정상 상태</label><strong id="kpiNormal" style="color:#35d6a0">09<em>EA</em></strong></div>
+  <div class="stat"><label>주의 상태</label><strong id="kpiWarn" style="color:#f3bd55">02<em>EA</em></strong></div>
+  <div class="stat"><label>위험 상태</label><strong id="kpiDanger" style="color:#ff6475">01<em>EA</em></strong></div>
+  <div class="stat"><label>시스템 운전 상태</label><div id="kpiSystemState" class="statusbox">● 정상 운전 중</div></div>
+ </div>
+</section>
+<section id="level" class="page level-scenic-background">
+ <div class="screenhead"><strong>수위 추이</strong><span>전체 지점 비교 · 지점을 선택해 상세 확인</span></div>
+ <div class="level-summary" id="levelSummary"></div>
+ <div class="level-dashboard level-layout-rebalanced">
+  <div class="box level-node-box"><div class="boxtitle">지점별 추이 <small>12개 지점</small></div><div class="inner"><div id="levelNodeGrid" class="level-node-grid"></div></div></div>
+  <div class="level-side-stack">
+   <div class="box weather-box level-weather-box"><div class="boxtitle">삼척 날씨 · 강수 전망 <small>삼척시</small></div><div class="inner"><div id="weatherPanel" class="weather-panel"><div class="weather-loading">날씨 정보를 불러오는 중…</div></div><div class="weather-credit"><a href="https://open-meteo.com/" target="_blank" rel="noopener">날씨 예보 Open-Meteo</a> · CC BY 4.0</div></div></div>
+   <div class="box level-detail-box"><div class="boxtitle"><span id="detailChartTitle">지점 상세 추이</span><div class="range-tabs"><button class="range-tab active" data-range="1">1시간</button><button class="range-tab" data-range="6">6시간</button><button class="range-tab" data-range="24">24시간</button></div></div><div class="inner"><div id="detailNodeHeadline" class="detail-node-headline"></div><div id="levelDetailChart" class="level-detail-chart"></div><div class="detail-legend"><span><i class="legend-current"></i>수위</span><span><i class="legend-warn"></i>주의 기준 60cm</span><span><i class="legend-danger"></i>위험 기준 70cm</span></div></div></div>
+  </div>
+ </div>
+</section>
+<section id="alarm" class="page">
+ <div class="screenhead"><strong>경보·장치 통합 현황</strong><span>ALARM & DEVICE MONITORING</span></div>
+ <div class="box samcheok-map-box"><div class="boxtitle">삼척시 배수로·장치 위치 <small>MONITORING LOCATIONS</small></div><div class="inner"><div id="samcheok-map" role="application" aria-label="삼척시 배수로 및 장치 위치 지도"></div><div class="map-caption">등록 배수로 지점 12개 · 센서 장치 위치</div></div></div>
+ <div class="combined-lists">
+  <div class="box"><div class="boxtitle">경보 발생 이력 <small>ALARM HISTORY</small></div><div class="inner"><table class="table"><thead><tr><th>발생 시각</th><th>지점</th><th>경보 항목</th><th>측정값</th><th>상태 / 확인</th></tr></thead><tbody id="liveAlarmBody"><tr><td>2026-12-02 14:39:08</td><td>골지천 하류</td><td>수위 상한 초과</td><td>74.1 cm</td><td><span class="pill bad">위험</span></td></tr><tr><td>2026-12-02 14:32:41</td><td>가곡천 하류</td><td>수위 상승 감지</td><td>68.4 cm</td><td><span class="pill warn">주의</span></td></tr><tr><td>2026-12-02 14:21:05</td><td>오십천 하류</td><td>배수 지연 의심</td><td>55.8 cm</td><td><span class="pill warn">주의</span></td></tr><tr><td>2026-12-02 13:56:41</td><td>임원천 배수로</td><td>센서 응답 지연</td><td>TIMEOUT</td><td><span class="pill warn">확인</span></td></tr></tbody></table></div></div>
+  <div class="box"><div class="boxtitle">장치 연결 목록 <small>DEVICE CONNECTIONS</small></div><div class="inner"><table class="table"><thead><tr><th>장치 ID</th><th>유형</th><th>네트워크</th><th>최근 수신</th><th>상태</th></tr></thead><tbody id="liveDeviceBody"><tr><td>ESP32-01</td><td>수위 센서 노드</td><td>Wi-Fi</td><td>14:42:17</td><td><span class="pill ok">정상</span></td></tr><tr><td>ESP32-03</td><td>수위 센서 노드</td><td>Wi-Fi</td><td>14:42:15</td><td><span class="pill ok">정상</span></td></tr><tr><td>ESP32-08</td><td>수위 센서 노드</td><td>Wi-Fi</td><td>14:42:18</td><td><span class="pill ok">정상</span></td></tr><tr><td>ESP32-11</td><td>수위 센서 노드</td><td>Wi-Fi</td><td>13:56:41</td><td><span class="pill warn">응답 지연</span></td></tr><tr><td>MQTT-BROKER</td><td>메시지 중계</td><td>TCP/IP</td><td>14:42:18</td><td><span class="pill ok">정상</span></td></tr><tr><td>RPI4-SERVER</td><td>통합 서버</td><td>Ethernet</td><td>14:42:18</td><td><span class="pill ok">정상</span></td></tr></tbody></table></div></div>
+ </div>
+</section><div class="footer"><span>HYDRA COMMAND SUITE  /  BUILD 02.26</span><span>USER : OPERATOR</span></div>
+</main>
 </div>
+<script>
+function showPage(id,btn){
+ document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+ const page=document.getElementById(id); if(page) page.classList.add('active');
+ document.querySelectorAll('.navitem').forEach(n=>n.classList.remove('selected'));
+ document.querySelectorAll('.tool').forEach(n=>n.classList.remove('active'));
+ if(btn) btn.classList.add('active');
+ const map={overview:0,level:1,alarm:2};
+ const nav=document.querySelectorAll('.navitem'); if(nav[map[id]])nav[map[id]].classList.add('selected');
+ if(id==='alarm'){setTimeout(initSamcheokMaps,120);}
+}
+</script>
+
+<script>
+// Lightweight procedural animation: drifting telemetry particles, links and radar sweeps.
+(()=>{
+ const canvas=document.getElementById('hydra-motion'); if(!canvas) return;
+ const ctx=canvas.getContext('2d'); let w=0,h=0,dpr=1,pts=[],raf=0,last=0;
+ const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ function resize(){dpr=Math.min(window.devicePixelRatio||1,1.6);w=innerWidth;h=innerHeight;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);canvas.style.width=w+'px';canvas.style.height=h+'px';ctx.setTransform(dpr,0,0,dpr,0,0);const n=Math.max(34,Math.min(90,Math.round(w*h/19000)));pts=Array.from({length:n},()=>({x:Math.random()*w,y:Math.random()*h,vx:(Math.random()-.5)*.22,vy:(Math.random()-.5)*.18,r:.7+Math.random()*1.5,p:Math.random()*Math.PI*2}));}
+ function draw(t){ctx.clearRect(0,0,w,h);const pulse=(t%7000)/7000;
+  // Soft horizontal telemetry streams
+  for(let k=0;k<5;k++){let y=h*(.2+k*.16)+Math.sin(t*.00022+k*1.7)*22;ctx.beginPath();ctx.moveTo(0,y);for(let x=0;x<=w;x+=24){let yy=y+Math.sin(x*.004+t*.00045+k)*9+Math.sin(x*.0017-t*.00025+k*2)*13;ctx.lineTo(x,yy);}ctx.strokeStyle=`rgba(35,166,210,${.045+k*.008})`;ctx.lineWidth=1;ctx.stroke();}
+  // Network nodes and nearby connections
+  for(const p of pts){p.x+=p.vx;p.y+=p.vy;p.p+=.012;if(p.x< -10)p.x=w+10;if(p.x>w+10)p.x=-10;if(p.y< -10)p.y=h+10;if(p.y>h+10)p.y=-10;}
+  for(let i=0;i<pts.length;i++){const a=pts[i];for(let j=i+1;j<pts.length;j++){const b=pts[j],dx=a.x-b.x,dy=a.y-b.y,dist=Math.hypot(dx,dy);if(dist<125){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle=`rgba(45,174,218,${(1-dist/125)*.105})`;ctx.lineWidth=.7;ctx.stroke();}}ctx.beginPath();ctx.arc(a.x,a.y,a.r+Math.sin(a.p)*.35,0,Math.PI*2);ctx.fillStyle='rgba(91,211,239,.9)';ctx.fill();}
+  // Visible radar sweep over the content background
+  const cx=w*.76,cy=h*.48,r=Math.min(w,h)*.72,ang=pulse*Math.PI*2;ctx.save();ctx.translate(cx,cy);ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,r,ang-1.05,ang);ctx.closePath();const grad=ctx.createRadialGradient(0,0,0,0,0,r);grad.addColorStop(0,'rgba(30,164,207,.035)');grad.addColorStop(1,'rgba(30,164,207,.42)');ctx.fillStyle=grad;ctx.fill();ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.strokeStyle='rgba(58,166,204,.56)';ctx.lineWidth=2;ctx.stroke();for(const f of [.35,.68]){ctx.beginPath();ctx.arc(0,0,r*f,0,Math.PI*2);ctx.strokeStyle='rgba(58,166,204,.32)';ctx.lineWidth=1.5;ctx.stroke();}ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(ang)*r,Math.sin(ang)*r);ctx.strokeStyle='rgba(65,209,239,.82)';ctx.lineWidth=2.4;ctx.stroke();ctx.restore();
+  if(!reduce)raf=requestAnimationFrame(draw);
+ }
+ resize();addEventListener('resize',resize,{passive:true});if(!reduce)if(!reduce)raf=requestAnimationFrame(draw);
+})();
+</script>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="{{ url_for('static', filename='hydra_live.js') }}"></script>
-</body>
-</html>
+<script>
+const samcheokMaps={};
+const demoDrainNodes=[
+ {id:'오십천 상류',lat:37.4548,lng:129.1588,status:'정상',cm:24.2},{id:'오십천 중류',lat:37.4603,lng:129.1667,status:'정상',cm:36.1},{id:'오십천 하류',lat:37.4522,lng:129.1714,status:'주의',cm:55.8},{id:'마읍천 상류',lat:37.4458,lng:129.1606,status:'정상',cm:28.7},
+ {id:'마읍천 중류',lat:37.4398,lng:129.1678,status:'정상',cm:31.6},{id:'마읍천 하류',lat:37.4473,lng:129.1772,status:'정상',cm:42.3},{id:'가곡천 상류',lat:37.4657,lng:129.1541,status:'정상',cm:19.8},{id:'가곡천 하류',lat:37.457,lng:129.179,status:'주의',cm:68.4},
+ {id:'골지천 상류',lat:37.4358,lng:129.1576,status:'정상',cm:33.5},{id:'골지천 하류',lat:37.4317,lng:129.1744,status:'위험',cm:74.1},{id:'임원천 배수로',lat:37.4681,lng:129.1721,status:'정상',cm:27.4},{id:'호산천 배수로',lat:37.4412,lng:129.1485,status:'정상',cm:39.2}
+];
+function initSamcheokMaps(){
+ if(!window.L){
+  const el=document.getElementById('samcheok-map');
+  if(el&&!el.dataset.fallback){el.dataset.fallback='1';el.innerHTML='<div class="live-chart-empty" style="height:100%;background:#102333;color:#9bb6c5;border-color:#29475b">오프라인 환경에서는 위성 지도를 불러올 수 없습니다.<br>하단 경보 및 장치 목록은 실시간으로 동작합니다.</div>';}
+  return;
+ }
+ [['samcheok-map',12]].forEach(([id,zoom])=>{
+  const el=document.getElementById(id);if(!el)return;
+  if(!samcheokMaps[id]){
+   const map=L.map(el,{scrollWheelZoom:true}).setView([37.44989,129.16518],zoom);samcheokMaps[id]=map;
+   L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community'}).addTo(map);
+   demoDrainNodes.forEach(n=>{const color=n.status==='위험'?'#ff5867':n.status==='주의'?'#ffc34d':'#45dfa7';L.circleMarker([n.lat,n.lng],{radius:8,color:'#f3fbff',weight:2,fillColor:color,fillOpacity:.98}).addTo(map).bindTooltip(n.id,{permanent:false,direction:'top',offset:[0,-7],className:'node-label'}).bindPopup(`<b>${n.id}</b><br>상태: ${n.status}<br>수위: ${n.cm} cm<br>`);});
+  }
+  setTimeout(()=>samcheokMaps[id].invalidateSize(),100);
+ });
+}</script>
+<script>
+var trendPalette=['#167ca5','#39a6d1','#8e6cc2','#e08a45','#46a67b','#d45c6a','#5187c6','#ac8e35','#3caaa0','#9a6c63','#6774ad','#7a9e47'];
+var trendState={selected:'오십천 상류',range:1};
+var trendHistories=demoDrainNodes.map(function(n,idx){var rise=n.status==='위험'?15:n.status==='주의'?7:(idx%3===0?-2.5:idx%3===1?1.8:3.2);return Array.from({length:25},function(_,i){var p=i/24,amp=n.status==='위험'?5:n.status==='주의'?3:1.7;return Math.max(0,Math.min(80,n.cm-rise*(1-p)+Math.sin(p*Math.PI*4+idx*.7)*amp*Math.sin(p*Math.PI)))});});
+function trendColor(n){return trendPalette[demoDrainNodes.indexOf(n)%trendPalette.length]}
+function sparkline(n,w,h){var vals=trendHistories[demoDrainNodes.indexOf(n)],lo=Math.max(0,Math.min.apply(null,vals)-5),hi=Math.min(80,Math.max.apply(null,vals)+5),den=Math.max(1,hi-lo);var points=vals.map(function(v,i){return (i/(vals.length-1)*w).toFixed(1)+','+(h-3-(v-lo)/den*(h-8)).toFixed(1)});return '<svg class="sparkline" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none" aria-hidden="true"><polyline points="'+points.join(' ')+'" fill="none" stroke="'+trendColor(n)+'" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="'+w+'" cy="'+(h-3-(vals[vals.length-1]-lo)/den*(h-8))+'" r="2.5" fill="'+trendColor(n)+'"/></svg>'}
+function renderOverviewTrends(){loadSensorAiCharts()}function openLevelTrend(id){showPage('level');selectTrendNode(id)}
+function selectTrendNode(id){trendState.selected=id;var n=demoDrainNodes.find(function(x){return x.id===id});if(!n)return;document.querySelectorAll('.level-node-card').forEach(function(e){e.classList.toggle('selected',e.dataset.id===id)});var vals=trendHistories[demoDrainNodes.indexOf(n)],count=trendState.range===1?13:trendState.range===6?19:25,s=vals.slice(-count),max=Math.ceil(Math.max(80,Math.max.apply(null,s))/20)*20,W=760,H=335,L=54,R=18,T=22,B=38,pw=W-L-R,ph=H-T-B,y=function(v){return T+ph-v/max*ph},x=function(i){return L+i/(s.length-1)*pw};
+var d=s.map(function(v,i){return (i?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1)}).join(' '),labels=trendState.range===1?['60분 전','45분','30분','15분','현재']:trendState.range===6?['6시간 전','4.5시간','3시간','1.5시간','현재']:['24시간 전','18시간','12시간','6시간','현재'];
+var grid=Array.from({length:5},function(_,i){var v=max-i*max/4,yy=y(v);return '<g><line x1="'+L+'" y1="'+yy+'" x2="'+(W-R)+'" y2="'+yy+'" stroke="#dce6ec"/><text x="'+(L-9)+'" y="'+(yy+4)+'" text-anchor="end" fill="#687e8b" font-size="10">'+v.toFixed(0)+'</text></g>'}).join('');
+var ticks=labels.map(function(v,i){return '<text x="'+(L+i/4*pw)+'" y="'+(H-10)+'" text-anchor="'+(i===0?'start':i===4?'end':'middle')+'" fill="#687e8b" font-size="10">'+v+'</text>'}).join('');
+var cuts=[60,70].map(function(v,i){return '<line x1="'+L+'" y1="'+y(v)+'" x2="'+(W-R)+'" y2="'+y(v)+'" stroke="'+(i?'#d34b55':'#d5a035')+'" stroke-dasharray="5 5" stroke-width="1.5"/>'}).join('');
+document.getElementById('detailChartTitle').textContent=id+' 수위 상세 추이';document.getElementById('detailNodeHeadline').innerHTML='<span class="node-status-dot '+(n.status==='위험'?'node-status-danger':n.status==='주의'?'node-status-warn':'node-status-normal')+'"></span><span>'+n.status+' · 현재 수위</span><strong>'+n.cm.toFixed(1)+' cm</strong><span>최근 변화 '+(n.status==='위험'?'+12.5':n.status==='주의'?'+8.2':'+0.4')+' cm</span>';
+document.getElementById('levelDetailChart').innerHTML='<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" role="img" aria-label="'+id+' 수위 추이 그래프"><rect width="'+W+'" height="'+H+'" fill="transparent"/>'+grid+cuts+'<path d="'+d+'" fill="none" stroke="'+trendColor(n)+'" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="'+x(s.length-1)+'" cy="'+y(s[s.length-1])+'" r="5" fill="'+trendColor(n)+'" stroke="#fff" stroke-width="2"/>'+ticks+'</svg>'}
+function renderLevelTrends(){var grid=document.getElementById('levelNodeGrid');if(!grid)return;var counts=['정상','주의','위험'].map(function(s){return demoDrainNodes.filter(function(n){return n.status===s}).length});document.getElementById('levelSummary').innerHTML='<span class="level-summary-pill">전체 '+demoDrainNodes.length+'개 지점</span><span class="level-summary-pill">정상 '+counts[0]+'</span><span class="level-summary-pill">주의 '+counts[1]+'</span><span class="level-summary-pill">위험 '+counts[2]+'</span>';
+grid.innerHTML=demoDrainNodes.map(function(n){return '<button class="level-node-card'+(n.id===trendState.selected?' selected':'')+'" data-id="'+n.id+'" onclick="selectTrendNode('+"'"+n.id+"'"+')"><i class="node-status-dot '+(n.status==='위험'?'node-status-danger':n.status==='주의'?'node-status-warn':'node-status-normal')+'"></i><span class="level-node-name">'+n.id+'</span><span class="level-node-reading">'+n.cm.toFixed(1)+' cm · '+n.status+'</span>'+sparkline(n,100,24)+'</button>'}).join('');selectTrendNode(trendState.selected)}
+document.querySelectorAll('.range-tab').forEach(function(btn){btn.addEventListener('click',function(){document.querySelectorAll('.range-tab').forEach(function(b){b.classList.toggle('active',b===btn)});trendState.range=Number(btn.dataset.range);selectTrendNode(trendState.selected)})});
+renderLevelTrends();
+</script><script>
+function weatherText(code){if(code===0)return ['맑음','☀️'];if(code===1)return ['대체로 맑음','🌤️'];if(code===2)return ['구름 조금','⛅'];if(code===3)return ['흐림','☁️'];if(code===45||code===48)return ['안개','🌫️'];if([51,53,55,56,57].includes(code))return ['이슬비','🌦️'];if([61,63,65,66,67,80,81,82].includes(code))return ['비','🌧️'];if([71,73,75,77,85,86].includes(code))return ['눈','🌨️'];if([95,96,99].includes(code))return ['뇌우','⛈️'];return ['날씨 정보','🌥️']}
+function renderWeather(data){var c=data.current,h=data.hourly,desc=weatherText(c.weather_code),at=c.time.slice(11,16),idx=h.time.findIndex(function(t){return t>=c.time.slice(0,13)+':00'});if(idx<0)idx=0;var hours=Array.from({length:6},function(_,k){var i=Math.min(idx+k,h.time.length-1),prob=h.precipitation_probability[i]||0,mm=h.precipitation[i]||0,height=Math.max(3,Math.min(30,prob*.3));return '<div class="rain-hour"><time>'+h.time[i].slice(11,16)+'</time><span class="rain-percent">'+prob+'%</span><div class="rain-bar-track"><i class="rain-bar" style="height:'+height+'px;opacity:'+(prob?'.95':'.3')+'"></i></div><span class="rain-amount">'+mm.toFixed(1)+' mm</span></div>'}).join('');
+document.getElementById('weatherPanel').innerHTML='<div class="weather-current"><div><span class="weather-place">삼척 현재 날씨 · '+at+' 기준</span><div class="weather-symbol">'+desc[1]+'</div><div class="weather-condition">'+desc[0]+'</div></div><div><div class="weather-temp">'+Math.round(c.temperature_2m)+'°</div><div class="weather-current-meta"><div class="weather-metric"><small>강수량</small><strong>'+Number(c.precipitation||0).toFixed(1)+' mm</strong></div><div class="weather-metric"><small>습도</small><strong>'+c.relative_humidity_2m+'%</strong></div><div class="weather-metric"><small>풍속</small><strong>'+Math.round(c.wind_speed_10m)+' km/h</strong></div></div></div></div><div class="rain-forecast-title"><span>시간대별 강수 전망</span><span>강수확률 · 예상량</span></div><div class="rain-forecast">'+hours+'</div>'}
+function loadSamcheokWeather(){var box=document.getElementById('weatherPanel');if(!box)return;var url='https://api.open-meteo.com/v1/forecast?latitude=37.4499&longitude=129.1652&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,precipitation,weather_code&forecast_days=1&timezone=Asia%2FSeoul';fetch(url).then(function(r){if(!r.ok)throw new Error('weather request failed');return r.json()}).then(renderWeather).catch(function(){box.innerHTML='<div class="weather-error">날씨 정보를 불러오지 못했습니다.<br>인터넷 연결을 확인해 주세요.</div>'})}
+loadSamcheokWeather();setInterval(loadSamcheokWeather,30*60*1000);
+</script><script>
+var sensorApiBusy=false;
+function hasChartNumber(v){return v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))}
+function axisChartSvg(title,logs,series,maxValue,thresholds,unit){
+ var valid=logs.filter(function(l){return series.some(function(s){return hasChartNumber(l[s.key])})});
+ var W=760,H=330,L=52,R=18,T=18,B=42,pw=W-L-R,ph=H-T-B,max=Math.max(maxValue,Math.ceil(Math.max.apply(null,valid.flatMap(function(l){return series.map(function(s){return Number(l[s.key])||0})}))/10)*10);
+ var x=function(i){return L+(valid.length<=1?0:i/(valid.length-1)*pw)},y=function(v){return T+ph-v/max*ph};
+ var grid=Array.from({length:5},function(_,i){var val=max*(1-i/4),yy=y(val);return '<g><line x1="'+L+'" y1="'+yy+'" x2="'+(W-R)+'" y2="'+yy+'" stroke="#e2eaf0"/><text x="'+(L-9)+'" y="'+(yy+4)+'" text-anchor="end" fill="#718692" font-size="10">'+val.toFixed(0)+'</text></g>'}).join('');
+ var cuts=thresholds.map(function(t){return '<g><line x1="'+L+'" y1="'+y(t.value)+'" x2="'+(W-R)+'" y2="'+y(t.value)+'" stroke="'+t.color+'" stroke-width="1.5" stroke-dasharray="6 5"/><text x="'+(W-R-4)+'" y="'+(y(t.value)-5)+'" text-anchor="end" fill="'+t.color+'" font-size="9">'+t.label+'</text></g>'}).join('');
+ var ticks=[0,Math.floor((valid.length-1)*.25),Math.floor((valid.length-1)*.5),Math.floor((valid.length-1)*.75),valid.length-1].filter(function(v,i,a){return a.indexOf(v)===i}).map(function(i){var label=(valid[i].measured_at||'').slice(11,16);return '<text x="'+x(i)+'" y="'+(H-13)+'" text-anchor="'+(i===0?'start':i===valid.length-1?'end':'middle')+'" fill="#718692" font-size="10">'+label+'</text>'}).join('');
+ var lines=series.map(function(s){var points=valid.map(function(l,i){var v=Number(l[s.key]);return hasChartNumber(l[s.key])?{i:i,v:v,l:l}:null}).filter(Boolean);if(!points.length)return '';var path=points.map(function(p,j){return (j?'L':'M')+x(p.i).toFixed(1)+' '+y(p.v).toFixed(1)}).join(' ');var marks=points.map(function(p){var color=s.pointColor?s.pointColor(p.l):s.color;return '<circle cx="'+x(p.i)+'" cy="'+y(p.v)+'" r="3.2" fill="'+color+'"><title>'+((p.l.measured_at||'').slice(11,19))+' · '+s.label+': '+p.v.toFixed(1)+' '+unit+'</title></circle>'}).join('');return '<path d="'+path+'" fill="none" stroke="'+s.color+'" stroke-width="'+(s.width||2.5)+'" stroke-linecap="round" stroke-linejoin="round"/>'+marks}).join('');
+ if(!valid.length)return '<div class="live-chart-empty">API에 연결되면 실제 측정값 그래프가 표시됩니다.</div>';
+ return '<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" role="img" aria-label="'+title+'">'+grid+cuts+lines+ticks+'</svg>';
+}
+function renderOperationalCharts(overview,logs,overview2,logs2){
+ var device=overview.device||{},latest=overview.latest||logs[logs.length-1]||null,warning=Number(device.warning_depth_cm||15),critical=Number(device.critical_depth_cm||22);
+ var device2=overview2.device||{},latest2=overview2.latest||logs2[logs2.length-1]||null,warning2=Number(device2.warning_depth_cm||15),critical2=Number(device2.critical_depth_cm||22);
+ document.getElementById('sensorChartStatus').textContent=logs.length?'노드 01 · 실시간 API · '+logs.length+'개 측정값':'노드 01 · 측정 데이터 없음';
+ document.getElementById('liveDepthValue').innerHTML=latest&&hasChartNumber(latest.water_depth_cm)?Number(latest.water_depth_cm).toFixed(1)+'<small> cm</small>':'--<small> cm</small>';
+ document.getElementById('liveDepthState').textContent=latest?({NORMAL:'정상',WARNING:'주의',ANOMALY:'이상 탐지',SENSOR_ERROR:'센서 오류'}[latest.status_label]||latest.status_label||'확인'):'측정 대기';
+ document.getElementById('liveDepthTime').textContent=latest?'최근 수신 '+(latest.measured_at||'').slice(11,19):'최근 수신 대기';
+ document.getElementById('overviewSensorChart').innerHTML=axisChartSvg('실제 센서 수위 · 노드 01',logs,[{key:'water_depth_cm',label:'센서 수위',color:'#1686b4',pointColor:function(l){return l.ai_is_anomaly?'#d34b55':l.threshold_is_anomaly?'#dfa631':'#1686b4'}},{key:'rolling_mean_cm',label:'최근 평균',color:'#8b6bd6',width:2}],30,[{value:warning,color:'#d5a035',label:'주의 '+warning+'cm'},{value:critical,color:'#d34b55',label:'위험 '+critical+'cm'}],'cm');
+ document.getElementById('sensorChartStatus2').textContent=logs2.length?'노드 02 · 실시간 API · '+logs2.length+'개 측정값':'노드 02 · 측정 데이터 없음';
+ document.getElementById('liveDepthValue2').innerHTML=latest2&&hasChartNumber(latest2.water_depth_cm)?Number(latest2.water_depth_cm).toFixed(1)+'<small> cm</small>':'--<small> cm</small>';
+ document.getElementById('liveDepthState2').textContent=latest2?({NORMAL:'정상',WARNING:'주의',ANOMALY:'이상 탐지',SENSOR_ERROR:'센서 오류'}[latest2.status_label]||latest2.status_label||'확인'):'측정 대기';
+ document.getElementById('liveDepthTime2').textContent=latest2?'최근 수신 '+(latest2.measured_at||'').slice(11,19):'최근 수신 대기';
+ document.getElementById('overviewSensorChart2').innerHTML=axisChartSvg('실제 센서 수위 · 노드 02',logs2,[{key:'water_depth_cm',label:'센서 수위',color:'#1686b4',pointColor:function(l){return l.ai_is_anomaly?'#d34b55':l.threshold_is_anomaly?'#dfa631':'#1686b4'}},{key:'rolling_mean_cm',label:'최근 평균',color:'#8b6bd6',width:2}],30,[{value:warning2,color:'#d5a035',label:'주의 '+warning2+'cm'},{value:critical2,color:'#d34b55',label:'위험 '+critical2+'cm'}],'cm');
+ document.getElementById('liveAiValue').innerHTML=latest&&hasChartNumber(latest.ai_anomaly_score)?Number(latest.ai_anomaly_score).toFixed(1)+'<small> / 100</small>':'--<small> / 100</small>';
+ document.getElementById('liveAiState').textContent=latest?(latest.ai_is_anomaly?'이상 평가':'정상 평가'):'평가 대기';
+ document.getElementById('liveAiAverage').textContent='최근 평균 '+(latest&&hasChartNumber(latest.rolling_mean_cm)?Number(latest.rolling_mean_cm).toFixed(1):'--')+' cm';
+ document.getElementById('overviewAiChart').innerHTML=axisChartSvg('AI 이상 평가',logs,[{key:'ai_anomaly_score',label:'AI 이상 점수',color:'#8b6bd6',pointColor:function(l){return l.ai_is_anomaly?'#d34b55':'#8b6bd6'}}],100,[{value:65,color:'#d34b55',label:'판정 기준 65'}],'점');
+}async function loadSensorAiCharts(){
+ if(sensorApiBusy)return;sensorApiBusy=true;
+ try{
+  var id=document.body.dataset.deviceId||'esp32-drain-01',id2=document.body.dataset.secondDeviceId||'esp32-drain-02';
+  var responses=await Promise.all([fetch('/api/overview?device_id='+encodeURIComponent(id),{cache:'no-store'}),fetch('/api/logs?device_id='+encodeURIComponent(id)+'&limit=60',{cache:'no-store'}),fetch('/api/overview?device_id='+encodeURIComponent(id2),{cache:'no-store'}),fetch('/api/logs?device_id='+encodeURIComponent(id2)+'&limit=60',{cache:'no-store'})]);
+  if(responses.some(function(r){return !r.ok}))throw new Error('API unavailable');
+  var data=await Promise.all(responses.map(function(r){return r.json()}));
+  renderOperationalCharts(data[0],data[1].logs||[],data[2],data[3].logs||[]);
+ }catch(e){
+  document.getElementById('sensorChartStatus').textContent='서버 연결 대기';
+  document.getElementById('liveDepthValue').innerHTML='--<small> cm</small>';
+  document.getElementById('liveDepthState').textContent='측정 대기';
+  document.getElementById('liveDepthTime').textContent='Flask 센서 API 연결 필요';
+  document.getElementById('liveAiValue').innerHTML='--<small> / 100</small>';
+  document.getElementById('liveAiState').textContent='평가 대기';
+  document.getElementById('liveAiAverage').textContent='서버 연결 후 표시';
+  document.getElementById('overviewSensorChart').innerHTML='<div class="live-chart-empty">Flask 서버에 연결하면 실제 수위와 최근 평균을 표시합니다.</div>';
+  document.getElementById('sensorChartStatus2').textContent='서버 연결 대기';
+  document.getElementById('liveDepthValue2').innerHTML='--<small> cm</small>';
+  document.getElementById('liveDepthState2').textContent='측정 대기';
+  document.getElementById('liveDepthTime2').textContent='Flask 센서 API 연결 필요';
+  document.getElementById('overviewSensorChart2').innerHTML='<div class="live-chart-empty">두 번째 센서의 실제 수위와 최근 평균을 표시합니다.</div>';
+  document.getElementById('overviewAiChart').innerHTML='<div class="live-chart-empty">서버의 AI 이상 점수와 판정 결과를 표시합니다.</div>';
+ }finally{sensorApiBusy=false}
+}
+</script>
+<script>
+(function(){
+ const NODE_MAP = {
+  'esp32-drain-01': '오십천 상류',
+  'esp32-drain-02': '오십천 하류'
+ };
+ let liveBusy = false;
+
+ function pad2(n){ return String(n).padStart(2, '0'); }
+ function updateClock(){
+  const d = new Date();
+  const el = document.getElementById('hdrClock');
+  if(el) el.textContent = d.getFullYear() + '-' + pad2(d.getMonth()+1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+ }
+
+ function mapStatusKo(label){
+  if(label === 'ANOMALY' || label === 'CRITICAL') return '위험';
+  if(label === 'WARNING' || label === 'SENSOR_ERROR') return '주의';
+  return '정상';
+ }
+
+ function pillClass(status){
+  if(status === '위험' || status === 'CRITICAL' || status === 'ANOMALY' || status === 'OFFLINE') return 'bad';
+  if(status === '주의' || status === 'WARNING' || status === 'SENSOR_ERROR' || status === 'STALE') return 'warn';
+  return 'ok';
+ }
+
+ window.ackLiveAlert = async function(alertId){
+  try{
+   await fetch('/api/alerts/' + alertId + '/ack', {method: 'POST'});
+   syncLiveExtras();
+  }catch(e){}
+ };
+
+ async function syncLiveExtras(){
+  if(liveBusy) return;
+  liveBusy = true;
+  try{
+   const id1 = document.body.dataset.deviceId || 'esp32-drain-01';
+   const id2 = document.body.dataset.secondDeviceId || 'esp32-drain-02';
+   const [devRes, ov1Res, ov2Res, v4Res] = await Promise.all([
+    fetch('/api/devices', {cache:'no-store'}).catch(()=>null),
+    fetch('/api/overview?device_id=' + encodeURIComponent(id1), {cache:'no-store'}).catch(()=>null),
+    fetch('/api/overview?device_id=' + encodeURIComponent(id2), {cache:'no-store'}).catch(()=>null),
+    fetch('/api/v4/latest', {cache:'no-store'}).catch(()=>null)
+   ]);
+
+   const devData = devRes && devRes.ok ? await devRes.json() : null;
+   const ov1 = ov1Res && ov1Res.ok ? await ov1Res.json() : null;
+   const ov2 = ov2Res && ov2Res.ok ? await ov2Res.json() : null;
+   const v4 = v4Res && v4Res.ok ? await v4Res.json() : null;
+
+   // Test mode banner
+   const banner = document.getElementById('testModeBanner');
+   if(banner && ov1){
+    banner.classList.toggle('active', !!ov1.test_mode);
+   }
+
+   // Sync real ESP32 readings into demoDrainNodes (오십천 상류 / 오십천 하류)
+   [[id1, ov1], [id2, ov2]].forEach(([did, ov]) => {
+    if(!ov || !ov.latest) return;
+    const targetName = NODE_MAP[did];
+    const node = demoDrainNodes.find(n => n.id === targetName);
+    if(node && hasChartNumber(ov.latest.water_depth_cm)){
+     node.cm = Number(ov.latest.water_depth_cm);
+     node.status = mapStatusKo(ov.latest.status_label);
+     const idx = demoDrainNodes.indexOf(node);
+     if(idx >= 0 && Array.isArray(trendHistories[idx])){
+      trendHistories[idx].push(node.cm);
+      if(trendHistories[idx].length > 25) trendHistories[idx].shift();
+     }
+    }
+   });
+
+   // Update 5 KPI cards on Overview
+   const counts = ['정상','주의','위험'].map(s => demoDrainNodes.filter(n => n.status === s).length);
+   const setKpi = (id, val) => { const el = document.getElementById(id); if(el) el.innerHTML = pad2(val) + '<em>EA</em>'; };
+   setKpi('kpiTotal', demoDrainNodes.length);
+   setKpi('kpiNormal', counts[0]);
+   setKpi('kpiWarn', counts[1]);
+   setKpi('kpiDanger', counts[2]);
+   const sysEl = document.getElementById('kpiSystemState');
+   if(sysEl){
+    if(counts[2] > 0){
+     sysEl.textContent = '● 위험 경보 감지';
+     sysEl.style.background = '#48232c'; sysEl.style.borderColor = '#91404c'; sysEl.style.color = '#ff8793';
+    }else if(counts[1] > 0){
+     sysEl.textContent = '● 주의 감시 중';
+     sysEl.style.background = '#45351c'; sysEl.style.borderColor = '#8e6a2d'; sysEl.style.color = '#f3c66c';
+    }else{
+     sysEl.textContent = '● 정상 운전 중';
+     sysEl.style.background = '#103a36'; sysEl.style.borderColor = '#1d806b'; sysEl.style.color = '#55e0b2';
+    }
+   }
+
+   // Refresh Level tab cards if visible
+   const levelPage = document.getElementById('level');
+   if(levelPage && levelPage.classList.contains('active')){
+    renderLevelTrends();
+   }
+
+   // Header MQTT status from /api/devices
+   const devices = (devData && devData.devices) || [];
+   const onlineCount = devices.filter(d => d.is_online).length;
+   const mqttLamp = document.getElementById('hdrMqttLamp');
+   const mqttTxt = document.getElementById('hdrMqttTxt');
+   if(mqttLamp && mqttTxt){
+    mqttLamp.className = 'lamp' + (onlineCount > 0 ? '' : ' warn');
+    mqttTxt.textContent = 'MQTT ONLINE (' + onlineCount + '/' + Math.max(devices.length, 2) + ')';
+   }
+
+   // Header DB·AI v4 Fusion status
+   const v4Lamp = document.getElementById('hdrV4Lamp');
+   const v4Txt = document.getElementById('hdrV4Txt');
+   if(v4Lamp && v4Txt){
+    if(v4 && !v4.error){
+     const row = (v4.items && v4.items[0]) || v4.latest || v4;
+     const fusion = row.fusion_label || row.final_label || row.status || 'ACTIVE';
+     const isAnom = String(fusion).toUpperCase().includes('ANOM') || String(fusion).toUpperCase().includes('CRIT');
+     v4Lamp.className = 'lamp' + (isAnom ? ' bad' : '');
+     v4Txt.textContent = 'DB·AI v4 : ' + fusion;
+    }else{
+     v4Lamp.className = 'lamp warn';
+     v4Txt.textContent = 'DB·AI v4 STANDBY';
+    }
+   }
+
+   // Tab 3: Live Alarm History (combined from both ESP32 devices)
+   const alarmBody = document.getElementById('liveAlarmBody');
+   if(alarmBody){
+    const alerts = []
+     .concat((ov1 && ov1.alerts) || [])
+     .concat((ov2 && ov2.alerts) || [])
+     .sort((a,b) => String(b.created_at||'').localeCompare(String(a.created_at||'')))
+     .slice(0, 12);
+    if(alerts.length){
+     alarmBody.innerHTML = alerts.map(a => {
+      const loc = NODE_MAP[a.device_id] || a.device_id || '-';
+      const sev = a.severity || 'WARNING';
+      const val = hasChartNumber(a.water_depth_cm) ? Number(a.water_depth_cm).toFixed(1) + ' cm' : (a.message || '-');
+      const actionHtml = a.acknowledged
+       ? '<span class="pill ok">확인됨</span>'
+       : '<span class="pill ' + pillClass(sev) + '">' + sev + '</span> <button class="ack-btn" onclick="ackLiveAlert(' + a.id + ')">확인</button>';
+      return '<tr><td>' + (a.created_at || '-') + '</td><td>' + loc + '</td><td>' + (a.alert_type || '-') + '</td><td>' + val + '</td><td>' + actionHtml + '</td></tr>';
+     }).join('');
+    }else{
+     alarmBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#7895a6">최근 발생 경보가 없습니다.</td></tr>';
+    }
+   }
+
+   // Tab 3: Live Device Connections
+   const devBody = document.getElementById('liveDeviceBody');
+   if(devBody){
+    const rows = devices.map(d => {
+     const rssi = hasChartNumber(d.last_rssi) ? 'Wi-Fi (' + d.last_rssi + 'dBm)' : 'Wi-Fi / MQTT';
+     const lastSeen = d.last_seen_at ? String(d.last_seen_at).slice(11, 19) : '-';
+     const st = d.is_online ? '<span class="pill ok">ONLINE</span>' : '<span class="pill warn">OFFLINE</span>';
+     const loc = NODE_MAP[d.device_id] ? ' · ' + NODE_MAP[d.device_id] : '';
+     return '<tr><td><b>' + d.device_id + '</b></td><td>HC-SR04P 센서' + loc + '</td><td>' + rssi + '</td><td>' + lastSeen + '</td><td>' + st + '</td></tr>';
+    });
+    const nowT = (document.getElementById('hdrClock') || {}).textContent || '-';
+    const hhmmss = nowT.slice(11, 19) || nowT;
+    rows.push('<tr><td>MQTT-BROKER</td><td>Mosquitto :1883</td><td>TCP/IP</td><td>' + hhmmss + '</td><td><span class="pill ok">RUNNING</span></td></tr>');
+    rows.push('<tr><td>MARIADB-DB</td><td>MariaDB 11.8 :3307</td><td>Local TCP</td><td>' + hhmmss + '</td><td><span class="pill ok">RUNNING</span></td></tr>');
+    rows.push('<tr><td>DB-AI-V4</td><td>Fusion Engine :8088</td><td>HTTP Proxy</td><td>' + hhmmss + '</td><td><span class="pill ' + (v4 && !v4.error ? 'ok">RUNNING' : 'warn">STANDBY') + '</span></td></tr>');
+    devBody.innerHTML = rows.join('');
+   }
+  }finally{
+   liveBusy = false;
+  }
+ }
+
+ updateClock();
+ setInterval(updateClock, 1000);
+ loadSensorAiCharts();
+ setInterval(loadSensorAiCharts, 1000);
+ syncLiveExtras();
+ setInterval(syncLiveExtras, 1000);
+})();
+</script>
+</body></html>
