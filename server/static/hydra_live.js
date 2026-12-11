@@ -419,47 +419,48 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   if (kpiD2) kpiD2.textContent = d2Val !== null ? d2Val.toFixed(1) : "-";
   document.getElementById("kpiRate").textContent = `속도 #1 ${fmtRate(dev1Lat)} · #2 ${fmtRate(dev2Lat)} cm/min`;
 
-  const aiEl = document.getElementById("kpiAiScore");
-  aiEl.textContent = aiVal !== null ? aiVal.toFixed(1) : "-";
-  aiEl.style.color = aiVal !== null && aiVal >= 65 ? "#dc2626" : "#0f172a";
+  const ai1Val = dev1Lat && dev1Lat.ai_anomaly_score !== null ? Number(dev1Lat.ai_anomaly_score) : null;
+  const ai2Val = dev2Lat && dev2Lat.ai_anomaly_score !== null ? Number(dev2Lat.ai_anomaly_score) : null;
+  const ai1El = document.getElementById("kpiAiScore1");
+  const ai2El = document.getElementById("kpiAiScore2");
+  if (ai1El) {
+    ai1El.textContent = ai1Val !== null ? ai1Val.toFixed(1) : "-";
+    ai1El.style.color = ai1Val !== null && ai1Val >= 65 ? "#dc2626" : "#1e293b";
+  }
+  if (ai2El) {
+    ai2El.textContent = ai2Val !== null ? ai2Val.toFixed(1) : "-";
+    ai2El.style.color = ai2Val !== null && ai2Val >= 65 ? "#dc2626" : "#1e293b";
+  }
   document.getElementById("kpiAiComp").textContent = `AI 탐지 ${stats?.ai_anomalies || 0}건 / 임계값 ${stats?.threshold_anomalies || 0}건`;
 
-  const dssCard = document.getElementById("kpiDssCard");
-  const dssBadge = document.getElementById("kpiDssBadge");
-  const dssSub = document.getElementById("kpiDssSub");
-  const activeAlerts = [
-    { tag: "#1", lat: dev1Lat },
-    { tag: "#2", lat: dev2Lat },
-  ].filter((x) => x.lat && (x.lat.inspection_needed || ["ANOMALY", "WARNING", "SENSOR_ERROR"].includes(x.lat.status_label)));
-  const hasCritical =
-    activeAlerts.some((x) => ["ANOMALY", "SENSOR_ERROR"].includes(x.lat.status_label)) ||
-    (latest?.inspection_needed && statusLabel !== "WARNING");
-  const hasWarn = !hasCritical && (activeAlerts.length > 0 || latest?.inspection_needed);
-
-  if (hasCritical || hasWarn) {
-    const tags = activeAlerts.map((x) => x.tag).join("·");
-    const isSensorErr = activeAlerts.some((x) => x.lat.status_label === "SENSOR_ERROR") || statusLabel === "SENSOR_ERROR";
-    dssBadge.textContent = hasCritical ? `⚠ 현장 점검 필요${tags ? ` (${tags})` : ""}` : `⚠ 주의 관찰 필요${tags ? ` (${tags})` : ""}`;
-    dssBadge.className = "dss-full-badge";
-    if (dssCard) {
-      dssCard.classList.remove("dss-neon-bad", "dss-neon-warn");
-      dssCard.classList.add(hasCritical ? "dss-neon-bad" : "dss-neon-warn");
+  const updateDssCard = (cardId, badgeId, subId, lat) => {
+    const card = document.getElementById(cardId);
+    const badge = document.getElementById(badgeId);
+    const sub = document.getElementById(subId);
+    if (!card || !badge || !sub) return;
+    const lbl = lat?.status_label || "NORMAL";
+    const isCrit = lbl === "ANOMALY" || lbl === "SENSOR_ERROR" || (lat?.inspection_needed && lbl !== "WARNING");
+    const isWarn = !isCrit && (lbl === "WARNING" || Boolean(lat?.inspection_needed));
+    card.classList.remove("dss-neon-bad", "dss-neon-warn");
+    badge.className = "dss-full-badge";
+    if (isCrit) {
+      card.classList.add("dss-neon-bad");
+      badge.textContent = lbl === "SENSOR_ERROR" ? "⚠ 센서 점검 필요" : "⚠ 현장 점검 필요";
+      sub.textContent = lbl === "SENSOR_ERROR" ? "초음파 센서 연결·전원 점검" : "비정상 수위/배수 패턴 감지";
+    } else if (isWarn) {
+      card.classList.add("dss-neon-warn");
+      badge.textContent = "⚠ 주의 관찰 필요";
+      sub.textContent = "주의 수위 도달 — 지속 관찰";
+    } else {
+      badge.textContent = "● 정상 운영";
+      sub.textContent = "특이 배수 이상 징후 없음";
     }
-    dssSub.textContent = isSensorErr ? "초음파 센서 연결·전원 점검 요망" : "비정상 수위/배수 패턴 감지 — 즉시 확인";
-  } else {
-    dssBadge.textContent = "● 정상 운영";
-    dssBadge.className = "dss-full-badge";
-    if (dssCard) dssCard.classList.remove("dss-neon-bad", "dss-neon-warn");
-    dssSub.textContent = "특이 배수 이상 징후 없음";
-  }
+  };
+  updateDssCard("kpiDssCard1", "kpiDssBadge1", "kpiDssSub1", dev1Lat);
+  updateDssCard("kpiDssCard2", "kpiDssBadge2", "kpiDssSub2", dev2Lat);
 
   document.getElementById("kpiLatency").textContent = stats ? stats.avg_latency_ms : "-";
   document.getElementById("kpiTotalLogs").textContent = `누적 ${stats?.total_logs || 0}건 · 오류 ${stats?.sensor_errors || 0}건`;
-
-  const sysEl = document.getElementById("kpiSysStatus");
-  sysEl.textContent = `● ${statusK} (${statusLabel})`;
-  sysEl.className = `statusbox ${pillClass(statusLabel) === "ok" ? "" : pillClass(statusLabel)}`;
-  document.getElementById("kpiRssi").textContent = `Wi-Fi RSSI: ${latest?.rssi ?? "-"} dBm`;
 
   // 모든 LIVE 노드(#1, #2) 최신 요약 갱신
   allDevicesCache.forEach((item) => {

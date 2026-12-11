@@ -303,7 +303,7 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
         <span id="lastUpdated">최종 수신 : -</span>
       </div>
 
-      <!-- 상단 핵심 KPI 4종 -->
+      <!-- 상단 핵심 KPI 4종 (#1/#2 듀얼 수위, #1/#2 듀얼 AI 점수, #1 DSS, #2 DSS) -->
       <div class="summary-4col">
         <div class="stat">
           <label>현재 실측 수위 (LIVE #1 / #2)</label>
@@ -314,19 +314,22 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
           <span class="sub" id="kpiRate">속도 #1 - · #2 - cm/min</span>
         </div>
         <div class="stat">
-          <label>AI 이상 점수 (Isolation Forest)</label>
-          <strong id="kpiAiScore">-</strong><em>/ 100</em>
-          <span class="sub" id="kpiAiComp">AI 탐지 0건 / 임계값 0건</span>
+          <label>AI 이상 점수 (LIVE #1 / #2)</label>
+          <div class="dual-kpi-row">
+            <span class="dual-kpi-item"><span class="dual-kpi-tag n1">#1</span><strong id="kpiAiScore1">-</strong><em>점</em></span>
+            <span class="dual-kpi-item"><span class="dual-kpi-tag n2">#2</span><strong id="kpiAiScore2">-</strong><em>점</em></span>
+          </div>
+          <span class="sub" id="kpiAiComp">기준 65점 이상 · AI 탐지 0건</span>
         </div>
-        <div id="kpiDssCard" class="stat dss-stat">
-          <label>배수로 점검 필요성 (DSS)</label>
-          <div id="kpiDssBadge" class="dss-full-badge">● 정상 운영</div>
-          <span class="sub" id="kpiDssSub">특이 배수 이상 징후 없음</span>
+        <div id="kpiDssCard1" class="stat dss-stat">
+          <label>배수로 #1 점검 필요성 (DSS)</label>
+          <div id="kpiDssBadge1" class="dss-full-badge">● 정상 운영</div>
+          <span class="sub" id="kpiDssSub1">특이 배수 이상 징후 없음</span>
         </div>
-        <div class="stat">
-          <label>시스템 운전 상태</label>
-          <div id="kpiSysStatus" class="statusbox">● 정상 운전 중</div>
-          <span class="sub" id="kpiRssi">Wi-Fi RSSI: - dBm</span>
+        <div id="kpiDssCard2" class="stat dss-stat">
+          <label>배수로 #2 점검 필요성 (DSS)</label>
+          <div id="kpiDssBadge2" class="dss-full-badge">● 정상 운영</div>
+          <span class="sub" id="kpiDssSub2">특이 배수 이상 징후 없음</span>
         </div>
       </div>
 
