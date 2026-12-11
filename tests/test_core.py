@@ -398,6 +398,43 @@ class TestDrainageCore(unittest.TestCase):
         )
         self.assertFalse(is_test_mode_enabled())
 
+    def test_zero_point_calibration_api(self):
+        """장치별 영점 조절: 빈 물통 실측 거리(27.4cm)를 기준 높이로 저장하면 이후 수심 0.0cm"""
+        from server import app as app_mod
+
+        orig_db = app_mod.db
+        app_mod.db = self.db
+        try:
+            for i in range(3):
+                self.processor.process_payload(
+                    {
+                        "device_id": "esp32-drain-02",
+                        "seq_no": 900 + i,
+                        "measured_at": f"2026-12-11 16:50:0{i}",
+                        "sensor_status": "ok",
+                        "distance_cm": 27.4,
+                    }
+                )
+            client = app.test_client()
+            resp = client.post("/api/devices/esp32-drain-02/calibrate", json={})
+            self.assertEqual(resp.status_code, 200)
+            data = resp.get_json()
+            self.assertTrue(data["ok"])
+            self.assertAlmostEqual(data["sensor_height_cm"], 27.4, places=2)
+
+            after = self.processor.process_payload(
+                {
+                    "device_id": "esp32-drain-02",
+                    "seq_no": 910,
+                    "measured_at": "2026-12-11 16:50:10",
+                    "sensor_status": "ok",
+                    "distance_cm": 27.4,
+                }
+            )
+            self.assertAlmostEqual(after["water_depth_cm"], 0.0, places=2)
+        finally:
+            app_mod.db = orig_db
+
 
 if __name__ == "__main__":
     unittest.main()

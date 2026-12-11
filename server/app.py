@@ -130,6 +130,75 @@ def api_v4_proxy(endpoint: str):
         return jsonify({"available": False, "endpoint": endpoint})
 
 
+@app.route("/api/devices/<device_id>/calibrate", methods=["POST"])
+def api_calibrate_device(device_id: str):
+    """장치별 영점 조절: 빈 물통 상태에서 최근 초음파 거리 중앙값을 기준 높이(0cm 기준)로 저장"""
+    auth_err = _check_api_token()
+    if auth_err is not None:
+        return auth_err
+    try:
+        clean_id = sanitize_device_id(device_id)
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": "invalid_device_id", "message": str(exc)}), 400
+
+    body = request.get_json(silent=True) or {}
+    dev = db.ensure_device(clean_id)
+    old_height = float(dev.get("sensor_height_cm") or 30.0)
+
+    if body.get("sensor_height_cm") is not None:
+        try:
+            new_height = round(float(body["sensor_height_cm"]), 2)
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "invalid_height", "message": "유효한 높이를 입력하세요."}), 400
+        samples_used = 0
+    else:
+        recent = db.get_recent_logs(clean_id, limit=10)
+        live_dists = [
+            float(r["distance_cm"])
+            for r in reversed(recent)
+            if r.get("sensor_status") == "ok"
+            and r.get("distance_cm") is not None
+            and (r.get("data_source") or "live") == "live"
+        ][:3]
+        if not live_dists:
+            live_dists = [
+                float(r["distance_cm"])
+                for r in reversed(recent)
+                if r.get("sensor_status") == "ok" and r.get("distance_cm") is not None
+            ][:3]
+        if not live_dists:
+            return jsonify(
+                {
+                    "ok": False,
+                    "error": "no_distance_data",
+                    "message": "최근 유효한 초음파 거리 측정값이 없어 영점 조절을 할 수 없습니다.",
+                }
+            ), 400
+        live_dists.sort()
+        new_height = round(live_dists[len(live_dists) // 2], 2)
+        samples_used = len(live_dists)
+
+    if not (5.0 <= new_height <= 150.0):
+        return jsonify(
+            {
+                "ok": False,
+                "error": "out_of_range",
+                "message": f"측정 기준 높이({new_height}cm)가 허용 범위(5~150cm)를 벗어났습니다.",
+            }
+        ), 400
+
+    db.update_sensor_height(clean_id, new_height)
+    return jsonify(
+        {
+            "ok": True,
+            "device_id": clean_id,
+            "old_height_cm": old_height,
+            "sensor_height_cm": new_height,
+            "samples_used": samples_used,
+        }
+    )
+
+
 @app.route("/api/testmode", methods=["POST"])
 def api_testmode():
     """웹 실시간 시연 중 실제 ESP32 데이터 충돌을 막기 위한 테스트 모드 토글"""

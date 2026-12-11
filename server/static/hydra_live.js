@@ -681,6 +681,44 @@ function selectTrendNode(id) {
 }
 
 // ===== 7. 경고 확인 및 시연 컨트롤 =====
+async function calibrateZero(deviceId, btn) {
+  const origText = btn ? btn.textContent : "⌖ 영점 조절";
+  if (btn) {
+    btn.disabled = true;
+    btn.classList.remove("done", "err");
+    btn.textContent = "조절 중...";
+  }
+  try {
+    const res = await fetch(`/api/devices/${encodeURIComponent(deviceId)}/calibrate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      throw new Error(data.message || "영점 조절 실패");
+    }
+    if (btn) {
+      btn.classList.add("done");
+      btn.textContent = `✓ 영점 (${Number(data.sensor_height_cm).toFixed(1)}cm)`;
+    }
+    fetchDashboard();
+  } catch (e) {
+    if (btn) {
+      btn.classList.add("err");
+      btn.textContent = "측정값 없음";
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      setTimeout(() => {
+        btn.classList.remove("done", "err");
+        btn.textContent = origText;
+      }, 2600);
+    }
+  }
+}
+
 async function ackAlert(alertId) {
   await fetch(`/api/alerts/${alertId}/ack`, { method: "POST" });
   fetchDashboard();

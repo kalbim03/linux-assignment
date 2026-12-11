@@ -207,6 +207,19 @@ class Database:
             cur.execute(self._ph("SELECT * FROM devices WHERE device_id = %s"), (device_id,))
             return self._row_to_dict(cur.fetchone())
 
+    def update_sensor_height(self, device_id: str, sensor_height_cm: float) -> Dict[str, Any]:
+        """장치별 영점 조절(빈 물통 실측 거리를 기준 높이로 저장)"""
+        height = round(float(sensor_height_cm), 2)
+        self.ensure_device(device_id)
+        with self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                self._ph("UPDATE devices SET sensor_height_cm = %s WHERE device_id = %s"),
+                (height, device_id),
+            )
+            conn.commit()
+        return self.get_device(device_id) or {"device_id": device_id, "sensor_height_cm": height}
+
     def update_device_status(self, device_id: str, mqtt_status: str, seen_at: Optional[str] = None) -> None:
         self.ensure_device(device_id)
         now_str = seen_at or datetime.now().strftime("%Y-%m-%d %H:%M:%S")

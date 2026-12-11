@@ -155,6 +155,10 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
 .alarm time{color:#64748b;font-size:10px;white-space:nowrap}
 .ack-btn{background:#ffffff;border:1px solid #0284c7;color:#0284c7;border-radius:4px;padding:3px 8px;font-size:10px;font-weight:600;cursor:pointer}
 .ack-btn:hover{background:#0284c7;color:#ffffff}
+.zero-btn{background:#ffffff;border:1px solid #0284c7;color:#0284c7;border-radius:12px;padding:3px 10px;font-size:10px;font-weight:700;cursor:pointer;transition:.15s;white-space:nowrap}
+.zero-btn:hover{background:#0284c7;color:#ffffff}
+.zero-btn.done{background:#ecfdf5;border-color:#059669;color:#047857}
+.zero-btn.err{background:#fef2f2;border-color:#dc2626;color:#b91c1c}
 
 .healthrow{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;border-bottom:1px solid #e2e8f0;background:#ffffff;color:#334155;font-size:11px}
 .healthrow:nth-child(even){background:#f8fafc}
@@ -309,14 +313,14 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
       <!-- 중단: ESP32 #1 & #2 실시간 수위 + AI 이상 평가 통합 그래프 (2열 나란히) -->
       <div class="overview-dual-grid">
         <div class="box">
-          <div class="boxtitle"><span><span class="live-tag">LIVE #1</span>노드 01 수위 · AI 이상 평가</span><small id="cardNode1Meta">esp32-drain-01 · AI 기준 65점</small></div>
+          <div class="boxtitle"><span><span class="live-tag">LIVE #1</span>노드 01 수위 · AI 이상 평가</span><small id="cardNode1Meta">esp32-drain-01 · AI 기준 65점</small><button type="button" class="zero-btn" id="zeroBtn1" title="현재 빈 물통 거리를 0cm 기준 높이로 설정" onclick="calibrateZero('esp32-drain-01', this)">⌖ 영점 조절</button></div>
           <div class="inner">
             <div id="cardNode1Metrics" class="featured-level-metrics">대기 중...</div>
             <div id="cardNode1Chart" class="mini-live-chart"></div>
           </div>
         </div>
         <div class="box">
-          <div class="boxtitle"><span><span class="live-tag">LIVE #2</span>노드 02 수위 · AI 이상 평가</span><small id="cardNode2Meta">esp32-drain-02 · AI 기준 65점</small></div>
+          <div class="boxtitle"><span><span class="live-tag">LIVE #2</span>노드 02 수위 · AI 이상 평가</span><small id="cardNode2Meta">esp32-drain-02 · AI 기준 65점</small><button type="button" class="zero-btn" id="zeroBtn2" title="현재 빈 물통 거리를 0cm 기준 높이로 설정" onclick="calibrateZero('esp32-drain-02', this)">⌖ 영점 조절</button></div>
           <div class="inner">
             <div id="cardNode2Metrics" class="featured-level-metrics">대기 중...</div>
             <div id="cardNode2Chart" class="mini-live-chart"></div>
