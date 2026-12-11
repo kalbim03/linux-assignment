@@ -117,6 +117,30 @@ function switchActiveDevice(newId) {
 })();
 
 // ===== 2. 페이지 네비게이션 =====
+function toggleNavPopup(forceState) {
+  const popup = document.getElementById("navPopup");
+  const fab = document.getElementById("navFab");
+  if (!popup || !fab) return;
+  const open = typeof forceState === "boolean" ? forceState : !popup.classList.contains("open");
+  popup.classList.toggle("open", open);
+  fab.classList.toggle("open", open);
+  fab.textContent = open ? "✕" : "☰";
+  fab.setAttribute("aria-expanded", String(open));
+}
+
+document.addEventListener("click", (e) => {
+  const popup = document.getElementById("navPopup");
+  const fab = document.getElementById("navFab");
+  if (!popup || !fab || !popup.classList.contains("open")) return;
+  if (!popup.contains(e.target) && !fab.contains(e.target)) {
+    toggleNavPopup(false);
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") toggleNavPopup(false);
+});
+
 function showPage(id) {
   document.querySelectorAll(".page").forEach((p) => p.classList.remove("active"));
   const page = document.getElementById(id);
@@ -125,6 +149,7 @@ function showPage(id) {
   document.querySelectorAll(".left .navitem").forEach((el, idx) => {
     el.classList.toggle("selected", idx === idxMap[id]);
   });
+  toggleNavPopup(false);
   if (id === "device" || id === "alarm") {
     setTimeout(initSamcheokMaps, 120);
   }
