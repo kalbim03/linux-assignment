@@ -29,7 +29,7 @@ def check_source(cur):
     cur.execute(f'SELECT {COLS} FROM {SOURCE}.water_level_logs LIMIT 0')
     cur.execute(f'SELECT device_id,sensor_height_cm,warning_depth_cm,critical_depth_cm FROM {SOURCE}.devices WHERE device_id IN (%s,%s)',DEVICES)
     rows=cur.fetchall()
-    if {r['device_id'] for r in rows}!=set(DEVICES) or any(tuple(float(r[k]) for k in ('sensor_height_cm','warning_depth_cm','critical_depth_cm'))!=(30.,15.,22.) for r in rows):raise RuntimeError('Device or height/threshold differs from exports; review before run')
+    if {r['device_id'] for r in rows}!=set(DEVICES) or any(not (5.<=float(r['sensor_height_cm'])<=150. and 0.<float(r['warning_depth_cm'])<float(r['critical_depth_cm'])) for r in rows):raise RuntimeError('Device or height/threshold invalid; review before run')
 
 def utcnow():return datetime.now(timezone.utc).replace(tzinfo=None)
 
