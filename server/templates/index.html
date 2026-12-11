@@ -79,6 +79,12 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
 .statusbox.bad{background:#48232c;border-color:#91404c;color:#ff8793}
 
 .summary-4col{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:13px}
+.dual-kpi-row{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.dual-kpi-item{display:inline-flex;align-items:baseline;gap:4px}
+.dual-kpi-tag{font-size:10px;font-weight:700;padding:1px 6px;border-radius:99px;border:1px solid #2f5b73}
+.dual-kpi-tag.n1{color:#48c8ee;background:rgba(72,200,238,.12);border-color:rgba(72,200,238,.45)}
+.dual-kpi-tag.n2{color:#35d6a0;background:rgba(53,214,160,.12);border-color:rgba(53,214,160,.45)}
+.dual-kpi-item strong{font-size:20px}
 .overview-dual-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-bottom:13px;align-items:stretch}
 .overview-dual-grid .box{display:flex;flex-direction:column}
 .overview-dual-grid .inner{flex:1;display:flex;flex-direction:column}
@@ -282,9 +288,12 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
       <!-- 상단 핵심 KPI 4종 -->
       <div class="summary-4col">
         <div class="stat">
-          <label>현재 실측 수위 (LIVE)</label>
-          <strong id="kpiDepth">-</strong><em>cm</em>
-          <span class="sub" id="kpiRate">변화 속도: - cm/min</span>
+          <label>현재 실측 수위 (LIVE #1 / #2)</label>
+          <div class="dual-kpi-row">
+            <span class="dual-kpi-item"><span class="dual-kpi-tag n1">#1</span><strong id="kpiDepth1">-</strong><em>cm</em></span>
+            <span class="dual-kpi-item"><span class="dual-kpi-tag n2">#2</span><strong id="kpiDepth2">-</strong><em>cm</em></span>
+          </div>
+          <span class="sub" id="kpiRate">속도 #1 - · #2 - cm/min</span>
         </div>
         <div class="stat">
           <label>AI 이상 점수 (Isolation Forest)</label>

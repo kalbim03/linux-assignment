@@ -398,17 +398,26 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   document.getElementById("noteWarn").textContent = device?.warning_depth_cm ?? 10;
   document.getElementById("noteCrit").textContent = device?.critical_depth_cm ?? 15;
 
-  // KPI 5개
+  // KPI 4개 (#1, #2 각각 실측 수위 동시 표시)
+  const dev1Lat = allDevicesCache.find((x) => x.device?.device_id === "esp32-drain-01")?.latest || (logs1.length ? logs1[logs1.length - 1] : null);
+  const dev2Lat = allDevicesCache.find((x) => x.device?.device_id === "esp32-drain-02")?.latest || (logs2.length ? logs2[logs2.length - 1] : null);
+  const d1Val = dev1Lat && dev1Lat.water_depth_cm !== null ? Number(dev1Lat.water_depth_cm) : null;
+  const d2Val = dev2Lat && dev2Lat.water_depth_cm !== null ? Number(dev2Lat.water_depth_cm) : null;
+  const fmtRate = (lat) =>
+    lat && lat.rate_cm_per_min !== null
+      ? `${Number(lat.rate_cm_per_min) >= 0 ? "+" : ""}${Number(lat.rate_cm_per_min).toFixed(1)}`
+      : "-";
+
   const depthVal = latest && latest.water_depth_cm !== null ? Number(latest.water_depth_cm) : null;
   const aiVal = latest && latest.ai_anomaly_score !== null ? Number(latest.ai_anomaly_score) : null;
   const statusLabel = latest?.status_label || "NORMAL";
   const statusK = statusKor(statusLabel);
 
-  document.getElementById("kpiDepth").textContent = depthVal !== null ? depthVal.toFixed(2) : "-";
-  document.getElementById("kpiRate").textContent =
-    latest && latest.rate_cm_per_min !== null
-      ? `변화 속도: ${latest.rate_cm_per_min >= 0 ? "+" : ""}${Number(latest.rate_cm_per_min).toFixed(1)} cm/min`
-      : "변화 속도: - cm/min";
+  const kpiD1 = document.getElementById("kpiDepth1");
+  const kpiD2 = document.getElementById("kpiDepth2");
+  if (kpiD1) kpiD1.textContent = d1Val !== null ? d1Val.toFixed(1) : "-";
+  if (kpiD2) kpiD2.textContent = d2Val !== null ? d2Val.toFixed(1) : "-";
+  document.getElementById("kpiRate").textContent = `속도 #1 ${fmtRate(dev1Lat)} · #2 ${fmtRate(dev2Lat)} cm/min`;
 
   const aiEl = document.getElementById("kpiAiScore");
   aiEl.textContent = aiVal !== null ? aiVal.toFixed(1) : "-";
