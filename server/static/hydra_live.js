@@ -156,7 +156,17 @@ const samcheokMaps = {};
 const liveMarkers = {}; // key: `${mapId}:${deviceId}`
 
 function initSamcheokMaps() {
-  if (!window.L) return;
+  if (!window.L) {
+    ["samcheok-map", "samcheok-alarm-map"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && !el.dataset.offlineMsg) {
+        el.dataset.offlineMsg = "1";
+        el.innerHTML =
+          '<div style="display:grid;place-items:center;height:100%;color:#8aa7b8;text-align:center;padding:20px;">오프라인 환경이거나 위성 지도 서버에 연결할 수 없습니다.<br><small>(실시간 ESP32 수위 · AI 감시 기능은 정상 동작 중)</small></div>';
+      }
+    });
+    return;
+  }
   [["samcheok-map", 12], ["samcheok-alarm-map", 12]].forEach(([id, zoom]) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -442,8 +452,15 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   }
   const mAi = document.getElementById("cardAiMetrics");
   if (mAi) {
+    const devV4 =
+      v4Data && v4Data.available
+        ? (Array.isArray(v4Data.data) ? v4Data.data.find((x) => x.device_id === activeDeviceId) : v4Data.data?.[activeDeviceId]) || null
+        : null;
+    const v4Badge = devV4
+      ? `<span class="pill ${devV4.fusion === "ANOMALY" || devV4.fusion === "SENSOR_ERROR" ? "bad" : devV4.fusion === "NORMAL" ? "ok" : "warn"}" title="DB·AI v4 (A/B/C → Fusion)">v4: ${devV4.fusion} (${devV4.freshness})</span>`
+      : "";
     document.getElementById("cardAiMeta").textContent = `${activeDeviceId} · 기준 65점`;
-    mAi.innerHTML = `<strong style="color:${aiVal >= 65 ? "#ff6475" : "#a78bfa"}">${aiVal !== null ? aiVal.toFixed(1) : "-"}<small> / 100</small></strong><span class="pill ${pillClass(statusLabel)}">${statusK}</span>`;
+    mAi.innerHTML = `<strong style="color:${aiVal >= 65 ? "#ff6475" : "#a78bfa"}">${aiVal !== null ? aiVal.toFixed(1) : "-"}<small> / 100</small></strong><span class="pill ${pillClass(statusLabel)}">${statusK}</span>${v4Badge}`;
     document.getElementById("cardAiChart").innerHTML = buildSingleAxisSvg(
       logs, "ai_anomaly_score", "#a78bfa", 100, [{ v: 65, c: "#ff6475" }], "점", 360, 195
     );

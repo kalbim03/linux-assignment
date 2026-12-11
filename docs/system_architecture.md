@@ -1,7 +1,7 @@
 # 전체 시스템 설계도 (System Architecture)
 
 - **프로젝트명**: 삼척시 도로변 개방형 배수로 수위·배수 이상 감지 DSS (`samcheok-drainage-dss`)
-- **운영 구조**: `HC-SR04P 센서 → ESP32(MQTT) → Raspberry Pi 4(Ubuntu · Mosquitto · MariaDB · Isolation Forest · Flask) → 관리자 웹 대시보드`
+- **운영 구조**: `HC-SR04P 센서(2대) → ESP32(2대 · MQTT/mDNS) → Raspberry Pi 4(Ubuntu · Mosquitto · MariaDB · Isolation Forest + DB·AI v4 Fusion · Flask) → HYDRA 관제 웹 대시보드`
 - **관련 문서**: [DB ERD 명세서](./erd.md) · [P3L 평가기준 보고서](./evaluation_criteria_report.md) · [현장 배포 체크리스트](./field_deployment_checklist.md)
 
 ---
@@ -144,9 +144,11 @@ flowchart LR
 |---|---:|---|---|---|
 | **SSH 원격 관리** | `22 / TCP` | LAN 허용 | `ssh.service` | 원격 운영·로그 점검 |
 | **Mosquitto 브로커** | `1883 / TCP` | LAN 허용 | `mosquitto.service` | 영속성(`persistence true`), LWT 단절 감지 |
-| **Flask 웹 대시보드** | `5000 / TCP` | LAN 허용 | `drainage-web.service` | Gunicorn 2워커, `Restart=always` (5초) |
-| **MQTT 수집·AI 데몬** | 내부 클라이언트 | 아웃바운드 | `drainage-collector.service` | `After=mosquitto mariadb`, `Restart=always` (5초) |
-| **MariaDB** | `3306 / TCP` | **로컬 전용 (`127.0.0.1`)** | `mariadb.service` | 외부 포트 차단, 전용 계정 `dss_user`, `.env` `chmod 600` |
+| **Flask 웹 대시보드** | `5000 / TCP` | LAN 허용 | `drainage-web.service` | Gunicorn 2워커, `Restart=always` (5초), `/api/v4/*` 프록시 |
+| **DB·AI v4 Fusion 엔진** | `8088 / TCP` | **로컬 전용 (`127.0.0.1`)** | `drainage-dbai-v4.service` | `samcheok_dss` 읽기 전용 → Model A/B/C/Fusion → `drainage_dbai_demo_v4` |
+| **MQTT 수집·AI 데몬** | 내부 클라이언트 | 아웃바운드 | `drainage-collector.service` | `After=mosquitto mariadb`, `Restart=always` (5초), 15초 경고 쿨다운 |
+| **mDNS 자동 탐색** | `5353 / UDP` | LAN 허용 | `avahi-daemon.service` | 핫스팟 IP 변경 시에도 `ledpi.local` 자동 연결 |
+| **MariaDB** | `3307 / TCP` | **로컬 전용 (`127.0.0.1`)** | `mariadb.service` | 외부 포트 차단, 전용 계정 `dss_user`, `.env` `chmod 600` |
 
 ---
 

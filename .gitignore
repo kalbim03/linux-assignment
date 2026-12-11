@@ -8,6 +8,8 @@ __pycache__/
 
 # 환경변수 및 로컬 데이터/모델 산출물
 .env
+esp32/**/secrets.h
+esp32/drainage_sensor_02/
 drainage-dbai-v4/config.local.json
 drainage-dbai-v4/.venv-v4/
 exports/

@@ -27,12 +27,15 @@ apt-get install -y \
     python3-numpy python3-scipy python3-sklearn python3-joblib \
     mosquitto mosquitto-clients \
     mariadb-server mariadb-client \
+    avahi-daemon \
     ufw openssh-server curl openssl
 
-echo "[2/7] UFW 방화벽 설정 (SSH 22, MQTT 1883, Flask Web 5000)..."
+echo "[2/7] UFW 방화벽 및 mDNS(ledpi.local) 설정 (SSH 22, MQTT 1883, Flask Web 5000, mDNS 5353)..."
+systemctl enable --now avahi-daemon || true
 ufw allow 22/tcp
 ufw allow 1883/tcp
 ufw allow 5000/tcp
+ufw allow 5353/udp
 ufw --force enable
 
 echo "[3/7] Mosquitto 브로커 설정 적용..."
