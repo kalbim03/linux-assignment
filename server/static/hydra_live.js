@@ -262,13 +262,13 @@ function buildDualSvgChart(logs, warnCm, critCm, W, H, depthColor = "#0284c7") {
     .join("");
 
   const aiAxis = [0, 65, 100]
-    .map((v) => `<text x="${W - R + 6}" y="${yA(v) + 3}" text-anchor="start" fill="${v === 65 ? "#dc2626" : "#7c3aed"}" font-size="9">${v}점</text>`)
+    .map((v) => `<text x="${W - R + 6}" y="${yA(v) + 3}" text-anchor="start" fill="${v === 65 ? "#b91c1c" : "#dc2626"}" font-size="9">${v}점</text>`)
     .join("");
 
   const thLines = `
     <line x1="${L}" y1="${yD(warnCm)}" x2="${W - R}" y2="${yD(warnCm)}" stroke="#d97706" stroke-dasharray="5 5" stroke-width="1.2" stroke-opacity="0.75"/>
-    <line x1="${L}" y1="${yD(critCm)}" x2="${W - R}" y2="${yD(critCm)}" stroke="#dc2626" stroke-dasharray="5 5" stroke-width="1.2" stroke-opacity="0.75"/>
-    <line x1="${L}" y1="${yA(65)}" x2="${W - R}" y2="${yA(65)}" stroke="#7c3aed" stroke-dasharray="3 4" stroke-width="1.2" stroke-opacity="0.65"/>
+    <line x1="${L}" y1="${yD(critCm)}" x2="${W - R}" y2="${yD(critCm)}" stroke="#991b1b" stroke-dasharray="5 5" stroke-width="1.2" stroke-opacity="0.6"/>
+    <line x1="${L}" y1="${yA(65)}" x2="${W - R}" y2="${yA(65)}" stroke="#dc2626" stroke-dasharray="3 4" stroke-width="1.3" stroke-opacity="0.7"/>
   `;
 
   const depthPts = valid.map((r, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${yD(r.water_depth_cm).toFixed(1)}`).join(" ");
@@ -280,15 +280,15 @@ function buildDualSvgChart(logs, warnCm, critCm, W, H, depthColor = "#0284c7") {
   const legend = `
     <line x1="${L}" y1="10" x2="${L + 14}" y2="10" stroke="${depthColor}" stroke-width="2.6"/>
     <text x="${L + 18}" y="13" fill="#334155" font-size="9.5">수위(cm)</text>
-    <line x1="${L + 72}" y1="10" x2="${L + 86}" y2="10" stroke="#7c3aed" stroke-width="2.2"/>
-    <text x="${L + 90}" y="13" fill="#6d28d9" font-size="9.5">AI 이상점수(0~100)</text>
+    <line x1="${L + 72}" y1="10" x2="${L + 86}" y2="10" stroke="#dc2626" stroke-width="2.2"/>
+    <text x="${L + 90}" y="13" fill="#b91c1c" font-size="9.5">AI 이상점수(0~100)</text>
   `;
 
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
     ${grid}${aiAxis}${thLines}${legend}
-    <path d="${aiPts}" fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-opacity="0.9" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="${aiPts}" fill="none" stroke="#dc2626" stroke-width="2.2" stroke-opacity="0.92" stroke-linejoin="round" stroke-linecap="round"/>
     <path d="${depthPts}" fill="none" stroke="${depthColor}" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
-    <circle cx="${x(valid.length - 1)}" cy="${yA(last.ai_anomaly_score)}" r="3.6" fill="#7c3aed" stroke="#fff" stroke-width="1.4"/>
+    <circle cx="${x(valid.length - 1)}" cy="${yA(last.ai_anomaly_score)}" r="3.6" fill="#dc2626" stroke="#fff" stroke-width="1.4"/>
     <circle cx="${x(valid.length - 1)}" cy="${yD(last.water_depth_cm)}" r="4.5" fill="${depthColor}" stroke="#fff" stroke-width="2"/>
     <text x="${L}" y="${H - 8}" text-anchor="start" fill="#64748b" font-size="9">${firstTime}</text>
     <text x="${W - R}" y="${H - 8}" text-anchor="end" fill="#64748b" font-size="9">${lastTime}</text>
@@ -480,7 +480,7 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   const n1 = samcheokNodes[0], n2 = samcheokNodes[1];
   const m1 = document.getElementById("cardNode1Metrics");
   if (m1) {
-    const aiColor1 = n1.ai >= 65 ? "#dc2626" : "#7c3aed";
+    const aiColor1 = "#dc2626";
     m1.innerHTML = `<strong>${n1.cm.toFixed(1)}<small> cm</small></strong><span class="pill ${pillClass(n1.status)}">${n1.status}</span><span>AI <b style="color:${aiColor1}">${n1.ai.toFixed(1)}</b>/100</span>${getV4Badge("esp32-drain-01")}<span>최근 ${logs1.length}건</span>`;
     document.getElementById("cardNode1Chart").innerHTML = buildDualSvgChart(
       logs1, n1.warn || 10, n1.crit || 15, 560, 225, "#0284c7"
@@ -488,7 +488,7 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   }
   const m2 = document.getElementById("cardNode2Metrics");
   if (m2) {
-    const aiColor2 = n2.ai >= 65 ? "#dc2626" : "#7c3aed";
+    const aiColor2 = "#dc2626";
     m2.innerHTML = `<strong>${n2.cm.toFixed(1)}<small> cm</small></strong><span class="pill ${pillClass(n2.status)}">${n2.status}</span><span>AI <b style="color:${aiColor2}">${n2.ai.toFixed(1)}</b>/100</span>${getV4Badge("esp32-drain-02")}<span>최근 ${logs2.length}건</span>`;
     document.getElementById("cardNode2Chart").innerHTML = buildDualSvgChart(
       logs2, n2.warn || 10, n2.crit || 15, 560, 225, "#059669"
