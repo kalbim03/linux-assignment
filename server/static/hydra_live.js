@@ -689,11 +689,18 @@ async function ackAlert(alertId) {
 }
 
 async function triggerScenario(scenario) {
-  await fetch("/api/simulate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ device_id: activeDeviceId, scenario }),
-  });
+  const targetSel = document.getElementById("simTarget");
+  const targetVal = targetSel ? targetSel.value : activeDeviceId;
+  const targets = targetVal === "all" ? ["esp32-drain-01", "esp32-drain-02"] : [targetVal];
+  await Promise.all(
+    targets.map((device_id) =>
+      fetch("/api/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ device_id, scenario }),
+      })
+    )
+  );
   fetchDashboard();
 }
 

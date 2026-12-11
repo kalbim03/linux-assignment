@@ -479,9 +479,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="전송 방식: mqtt(기본, Mosquitto 브로커 발행) 또는 direct(로컬 DB/AI 직접 주입)",
     )
     common.add_argument(
+        "-d",
         "--device-id",
         default=argparse.SUPPRESS,
-        help=f"대상 장치 ID (기본: {Config.DEFAULT_DEVICE_ID})",
+        help=f"대상 장치 ID (기본: {Config.DEFAULT_DEVICE_ID} | 단축: 1, 2, all)",
     )
     common.add_argument(
         "--interval",
@@ -502,7 +503,7 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--mode", choices=["mqtt", "direct"], default="mqtt", help=argparse.SUPPRESS)
-    parser.add_argument("--device-id", default=Config.DEFAULT_DEVICE_ID, help=argparse.SUPPRESS)
+    parser.add_argument("-d", "--device-id", default=Config.DEFAULT_DEVICE_ID, help=argparse.SUPPRESS)
     parser.add_argument("--interval", type=float, default=0.5, help=argparse.SUPPRESS)
     parser.add_argument("--no-verify", action="store_true", default=False, help=argparse.SUPPRESS)
 
@@ -569,23 +570,56 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _resolve_target_devices(raw_device: str) -> List[str]:
+    val = (raw_device or Config.DEFAULT_DEVICE_ID).strip()
+    if val in ("1", "01", "esp1"):
+        return ["esp32-drain-01"]
+    if val in ("2", "02", "esp2"):
+        return ["esp32-drain-02"]
+    if val.lower() in ("all", "both"):
+        try:
+            db = Database()
+            devs = [d["device_id"] for d in db.list_devices() if d.get("device_id")]
+            if devs:
+                return devs
+        except Exception:
+            pass
+        return ["esp32-drain-01", "esp32-drain-02"]
+    return [val]
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    if args.command == "status":
-        return _run_status_view(args.device_id)
     if args.command == "testmode":
         return _run_testmode(args.action, args.mode)
     if args.command == "reset":
-        return _run_reset(args.device_id, reset_all=args.all, assume_yes=args.yes)
+        reset_all = args.all or str(args.device_id).strip().lower() in ("all", "both")
+        targets = _resolve_target_devices(args.device_id)
+        return _run_reset(targets[0], reset_all=reset_all, assume_yes=args.yes)
+
+    targets = _resolve_target_devices(args.device_id)
+
+    if args.command == "status":
+        rc = 0
+        for did in targets:
+            rc = _run_status_view(did) or rc
+        return rc
     if args.command in ("offline", "online"):
-        return _run_status_toggle(args.device_id, args.command, args.mode)
+        rc = 0
+        for did in targets:
+            rc = _run_status_toggle(did, args.command, args.mode) or rc
+        return rc
 
     steps = _generate_scenario_steps(args)
-    if args.mode == "direct":
-        return _run_direct_data(args.device_id, steps, args.interval)
-    return _run_mqtt_data(args.device_id, steps, args.interval, verify=not args.no_verify)
+    rc = 0
+    for did in targets:
+        if args.mode == "direct":
+            rc = _run_direct_data(did, steps, args.interval) or rc
+        else:
+            rc = _run_mqtt_data(did, steps, args.interval, verify=not args.no_verify) or rc
+    return rc
 
 
 if __name__ == "__main__":
