@@ -1,0 +1,39 @@
+{
+  "source": "SIMULATED",
+  "training_count": 240,
+  "validation_count": 92,
+  "test_count": 660,
+  "portable_score_max_abs_error": 1.1102230246251565e-16,
+  "metrics": {
+    "C": {
+      "tp": 256,
+      "fp": 4,
+      "fn": 0,
+      "tn": 128,
+      "assessed": 388,
+      "sensor_error": 16,
+      "not_ready": 256,
+      "coverage": 0.6024844720496895,
+      "precision": 0.9846153846153847,
+      "recall": 1.0,
+      "f1": 0.9922480620155039
+    },
+    "Fusion": {
+      "tp": 256,
+      "fp": 4,
+      "fn": 0,
+      "tn": 128,
+      "assessed": 388,
+      "sensor_error": 16,
+      "not_ready": 256,
+      "coverage": 0.6024844720496895,
+      "precision": 0.9846153846153847,
+      "recall": 1.0,
+      "f1": 0.9922480620155039
+    }
+  },
+  "threshold": -0.5739479964963499,
+  "model_sha256": "41adccf856501a41b03fca9e253c071c60a492c9985d5416fd1ba3f84f83589b",
+  "python": "3.13.5",
+  "sklearn": "1.8.0"
+}

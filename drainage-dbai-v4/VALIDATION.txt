@@ -1,0 +1,26 @@
+test_clock (test_live.TestAnalysis.test_clock) ... ok
+test_features_match_core (test_live.TestAnalysis.test_features_match_core) ... ok
+test_first_high (test_live.TestAnalysis.test_first_high) ... ok
+test_future (test_live.TestAnalysis.test_future) ... ok
+test_gap (test_live.TestAnalysis.test_gap) ... ok
+test_no_repeat_open (test_live.TestAnalysis.test_no_repeat_open) ... ok
+test_order (test_live.TestAnalysis.test_order) ... ok
+test_physical_outside (test_live.TestAnalysis.test_physical_outside) ... ok
+test_portable_model_checksum (test_live.TestAnalysis.test_portable_model_checksum) ... ok
+test_recovery (test_live.TestAnalysis.test_recovery) ... ok
+test_report (test_live.TestAnalysis.test_report) ... ok
+test_stale (test_live.TestAnalysis.test_stale) ... ok
+test_timeout (test_live.TestAnalysis.test_timeout) ... ok
+test_late_commit (test_live.TestDB.test_late_commit) ... /tmp/dbai4/v4/tests/test_live.py:64: DeprecationWarning: The default datetime adapter is deprecated as of Python 3.12; see the sqlite3 documentation for suggested replacement recipes
+  self.c.execute(sql,args)
+ok
+test_reset_detection (test_live.TestDB.test_reset_detection) ... ok
+test_rollback_retry (test_live.TestDB.test_rollback_retry) ... ok
+test_two_devices_and_no_replay (test_live.TestDB.test_two_devices_and_no_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.012s
+
+OK
+
+Local Python 3.13.5, x86-64. SQL tests: SQLite dialect adapter, no MariaDB server, no real MQTT/Pi access. Shell syntax checked. Portable model trained using v3 recipe; max score difference 1.1102230246251565e-16 on 388 assessed test vectors; identical decisions. See model/report.json. Original v3.1 ZIP retained byte-for-byte. No source DB edits or credentials. Runtime PyMySQL install and actual Pi connection not tested.

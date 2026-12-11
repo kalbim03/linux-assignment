@@ -3,7 +3,10 @@
 Flask REST API 및 관리자 웹 대시보드 서버
 """
 from datetime import datetime
+import json
 import random
+from urllib.error import URLError
+from urllib.request import urlopen
 from flask import Flask, jsonify, render_template, request
 
 from server.ai_model import DrainageAnomalyDetector
@@ -93,6 +96,23 @@ def api_alerts():
 def api_ack_alert(alert_id: int):
     updated = db.acknowledge_alert(alert_id)
     return jsonify({"acknowledged": updated, "alert_id": alert_id})
+
+
+@app.route("/api/v4/<endpoint>")
+def api_v4_proxy(endpoint: str):
+    """조원 DB·AI v4 시연 서버(127.0.0.1:8088) 안전 프록시 (미실행 시 available=false 반환)"""
+    if endpoint not in ("latest", "history", "alerts", "health"):
+        return jsonify({"available": False, "error": "unsupported endpoint"}), 404
+    qs = request.query_string.decode("utf-8", errors="ignore")
+    url = f"http://127.0.0.1:8088/api/{endpoint}" + (f"?{qs}" if qs else "")
+    try:
+        with urlopen(url, timeout=1.5) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+            if isinstance(payload, dict):
+                payload["available"] = True
+            return jsonify(payload)
+    except (URLError, TimeoutError, OSError, ValueError):
+        return jsonify({"available": False, "endpoint": endpoint})
 
 
 @app.route("/api/simulate", methods=["POST"])

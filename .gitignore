@@ -1,5 +1,6 @@
 # Python / 가상환경
 .venv/
+.venv-v4/
 venv/
 __pycache__/
 *.py[cod]
@@ -7,6 +8,9 @@ __pycache__/
 
 # 환경변수 및 로컬 데이터/모델 산출물
 .env
+drainage-dbai-v4/config.local.json
+drainage-dbai-v4/.venv-v4/
+exports/
 data/*.db
 data/*.sqlite*
 data/test_mode.json

@@ -1,0 +1,17 @@
+[Unit]
+Description=Samcheok Drainage DSS - DB/AI v4 Live Demo Analyzer & API (127.0.0.1:8088)
+After=network-online.target mariadb.service drainage-collector.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__APP_USER__
+WorkingDirectory=__PROJECT_DIR__/drainage-dbai-v4
+ExecStart=__PROJECT_DIR__/drainage-dbai-v4/.venv-v4/bin/python -B -m live.server
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

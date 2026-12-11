@@ -1,0 +1,52 @@
+{
+  "source": "team exports.zip (historical export; source labels not independently verified)",
+  "export_sha256": "4f52a067c79437f3259356f885fa5b6f120cbcc8fa3aafd75b0e7acdf7cc9068",
+  "measurements": 13703,
+  "alerts": 4366,
+  "devices": [
+    {
+      "device_id": "esp32-drain-01",
+      "sensor_height_cm": "30.0",
+      "warning_depth_cm": "15.0",
+      "critical_depth_cm": "22.0"
+    },
+    {
+      "device_id": "esp32-drain-02",
+      "sensor_height_cm": "30.0",
+      "warning_depth_cm": "15.0",
+      "critical_depth_cm": "22.0"
+    }
+  ],
+  "by_device": {
+    "esp32-drain-01": 8875,
+    "esp32-drain-02": 4828
+  },
+  "sensor_status": {
+    "ok": 10549,
+    "timeout": 3148,
+    "out_of_range": 6
+  },
+  "distance_over_30_cm": 9440,
+  "received_before_measured": 238,
+  "latest_examples": [
+    {
+      "id": "13767",
+      "device_id": "esp32-drain-01",
+      "seq_no": "112",
+      "measured_at": "2026-12-11 14:10:50",
+      "received_at": "2026-10-12 16:02:22",
+      "distance_cm": "194.26",
+      "sensor_status": "ok"
+    },
+    {
+      "id": "13768",
+      "device_id": "esp32-drain-02",
+      "seq_no": "111",
+      "measured_at": "2026-12-11 14:10:50",
+      "received_at": "2026-10-12 16:02:23",
+      "distance_cm": "195.03",
+      "sensor_status": "ok"
+    }
+  ],
+  "training_use": "none; exports are not independently labeled REAL training data"
+}

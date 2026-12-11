@@ -276,7 +276,7 @@ async function fetchDashboard() {
   if (isFetching) return;
   isFetching = true;
   try {
-    const [healthRes, devicesRes, ovRes, logsRes, alertsRes, logs1Res, logs2Res] = await Promise.all([
+    const [healthRes, devicesRes, ovRes, logsRes, alertsRes, logs1Res, logs2Res, v4Res] = await Promise.all([
       fetch("/api/health", { cache: "no-store" }),
       fetch("/api/devices", { cache: "no-store" }),
       fetch(`/api/overview?device_id=${encodeURIComponent(activeDeviceId)}`, { cache: "no-store" }),
@@ -284,6 +284,7 @@ async function fetchDashboard() {
       fetch(`/api/alerts?device_id=${encodeURIComponent(activeDeviceId)}&limit=25`, { cache: "no-store" }),
       fetch("/api/logs?device_id=esp32-drain-01&limit=30", { cache: "no-store" }),
       fetch("/api/logs?device_id=esp32-drain-02&limit=30", { cache: "no-store" }),
+      fetch("/api/v4/latest", { cache: "no-store" }).catch(() => null),
     ]);
 
     const health = await healthRes.json();
@@ -293,10 +294,11 @@ async function fetchDashboard() {
     const alertsData = await alertsRes.json();
     const logs1Data = await logs1Res.json();
     const logs2Data = await logs2Res.json();
+    const v4Data = v4Res && v4Res.ok ? await v4Res.json() : { available: false };
 
     allDevicesCache = devicesData.devices || [];
     liveLogsCache = logsData.logs || [];
-    renderAll(health, overview, liveLogsCache, alertsData.alerts || [], logs1Data.logs || [], logs2Data.logs || []);
+    renderAll(health, overview, liveLogsCache, alertsData.alerts || [], logs1Data.logs || [], logs2Data.logs || [], v4Data);
   } catch (err) {
     console.error("대시보드 갱신 실패:", err);
   } finally {
@@ -328,7 +330,7 @@ function buildSingleAxisSvg(logs, field, color, maxVal, lines, unit, W, H) {
   </svg>`;
 }
 
-function renderAll(health, overview, logs, alerts, logs1, logs2) {
+function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   const { device, latest, stats, test_mode } = overview;
 
   // 시계 및 상단 배지
@@ -489,10 +491,37 @@ function renderAll(health, overview, logs, alerts, logs1, logs2) {
       .join("");
   }
 
-  // 하단 3: 시스템 통신 상태
+  // 하단 3: 시스템 통신 상태 (+ DB·AI v4 Fusion 연동)
   const espEl = document.getElementById("healthEsp");
   espEl.textContent = isOnline ? `ONLINE (${latest?.rssi ?? "-"}dBm)` : "OFFLINE";
   espEl.className = `pill ${isOnline ? "ok" : "bad"}`;
+
+  const v4El = document.getElementById("healthV4");
+  const v4FusEl = document.getElementById("healthV4Fusion");
+  if (v4El && v4FusEl) {
+    if (v4Data && v4Data.available) {
+      v4El.textContent = v4Data.worker_ok ? "RUNNING" : "DEGRADED";
+      v4El.className = `pill ${v4Data.worker_ok ? "ok" : "warn"}`;
+      const devEntry =
+        (Array.isArray(v4Data.data) ? v4Data.data.find((x) => x.device_id === activeDeviceId) : v4Data.data?.[activeDeviceId]) || null;
+      if (devEntry) {
+        const fus = devEntry.fusion || devEntry.freshness || "NO_DATA";
+        const ma = devEntry.model_a || "-";
+        const mb = devEntry.model_b || "-";
+        const mc = devEntry.model_c || "-";
+        v4FusEl.textContent = `${ma[0]}/${mb[0]}/${mc[0]} → ${fus}`;
+        v4FusEl.className = `pill ${fus === "ANOMALY" || fus === "SENSOR_ERROR" ? "bad" : fus === "NORMAL" ? "ok" : "warn"}`;
+      } else {
+        v4FusEl.textContent = "수신 대기";
+        v4FusEl.className = "pill warn";
+      }
+    } else {
+      v4El.textContent = "미실행 (:8088)";
+      v4El.className = "pill warn";
+      v4FusEl.textContent = "-";
+      v4FusEl.className = "pill warn";
+    }
+  }
 
   // 탭 2: 수위 트렌드
   renderLevelTrends(logs);
