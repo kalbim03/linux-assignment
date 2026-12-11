@@ -243,8 +243,8 @@ function updateLiveMapMarkers() {
     });
 }
 
-// ===== 4. SVG 차트 렌더링 (수위 + AI 이상 점수 통합 이중축) =====
-function buildDualSvgChart(logs, warnCm, critCm, W, H, depthColor = "#48c8ee") {
+// ===== 4. SVG 차트 렌더링 (수위 + AI 이상 점수 통합 이중축 - 라이트 테마) =====
+function buildDualSvgChart(logs, warnCm, critCm, W, H, depthColor = "#0284c7") {
   const valid = logs.length ? logs : [{ measured_at: "-", water_depth_cm: 0, ai_anomaly_score: 0 }];
   const L = 44, R = 46, T = 22, B = 28;
   const pw = W - L - R, ph = H - T - B;
@@ -256,19 +256,19 @@ function buildDualSvgChart(logs, warnCm, critCm, W, H, depthColor = "#48c8ee") {
   const grid = [0, 5, 10, 15, 20]
     .map((v) => {
       const yy = yD(v);
-      return `<line x1="${L}" y1="${yy}" x2="${W - R}" y2="${yy}" stroke="#1f3a4d"/>
-              <text x="${L - 7}" y="${yy + 3}" text-anchor="end" fill="#7c9cae" font-size="10">${v}cm</text>`;
+      return `<line x1="${L}" y1="${yy}" x2="${W - R}" y2="${yy}" stroke="#e2e8f0"/>
+              <text x="${L - 7}" y="${yy + 3}" text-anchor="end" fill="#64748b" font-size="10">${v}cm</text>`;
     })
     .join("");
 
   const aiAxis = [0, 65, 100]
-    .map((v) => `<text x="${W - R + 6}" y="${yA(v) + 3}" text-anchor="start" fill="${v === 65 ? "#ff6475" : "#b89bff"}" font-size="9">${v}점</text>`)
+    .map((v) => `<text x="${W - R + 6}" y="${yA(v) + 3}" text-anchor="start" fill="${v === 65 ? "#dc2626" : "#7c3aed"}" font-size="9">${v}점</text>`)
     .join("");
 
   const thLines = `
-    <line x1="${L}" y1="${yD(warnCm)}" x2="${W - R}" y2="${yD(warnCm)}" stroke="#f3bd55" stroke-dasharray="5 5" stroke-width="1.2" stroke-opacity="0.75"/>
-    <line x1="${L}" y1="${yD(critCm)}" x2="${W - R}" y2="${yD(critCm)}" stroke="#ff6475" stroke-dasharray="5 5" stroke-width="1.2" stroke-opacity="0.75"/>
-    <line x1="${L}" y1="${yA(65)}" x2="${W - R}" y2="${yA(65)}" stroke="#a78bfa" stroke-dasharray="3 4" stroke-width="1.2" stroke-opacity="0.65"/>
+    <line x1="${L}" y1="${yD(warnCm)}" x2="${W - R}" y2="${yD(warnCm)}" stroke="#d97706" stroke-dasharray="5 5" stroke-width="1.2" stroke-opacity="0.75"/>
+    <line x1="${L}" y1="${yD(critCm)}" x2="${W - R}" y2="${yD(critCm)}" stroke="#dc2626" stroke-dasharray="5 5" stroke-width="1.2" stroke-opacity="0.75"/>
+    <line x1="${L}" y1="${yA(65)}" x2="${W - R}" y2="${yA(65)}" stroke="#7c3aed" stroke-dasharray="3 4" stroke-width="1.2" stroke-opacity="0.65"/>
   `;
 
   const depthPts = valid.map((r, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${yD(r.water_depth_cm).toFixed(1)}`).join(" ");
@@ -279,19 +279,19 @@ function buildDualSvgChart(logs, warnCm, critCm, W, H, depthColor = "#48c8ee") {
 
   const legend = `
     <line x1="${L}" y1="10" x2="${L + 14}" y2="10" stroke="${depthColor}" stroke-width="2.6"/>
-    <text x="${L + 18}" y="13" fill="#b7d7e6" font-size="9.5">수위(cm)</text>
-    <line x1="${L + 72}" y1="10" x2="${L + 86}" y2="10" stroke="#a78bfa" stroke-width="2.2"/>
-    <text x="${L + 90}" y="13" fill="#d0c2ff" font-size="9.5">AI 이상점수(0~100)</text>
+    <text x="${L + 18}" y="13" fill="#334155" font-size="9.5">수위(cm)</text>
+    <line x1="${L + 72}" y1="10" x2="${L + 86}" y2="10" stroke="#7c3aed" stroke-width="2.2"/>
+    <text x="${L + 90}" y="13" fill="#6d28d9" font-size="9.5">AI 이상점수(0~100)</text>
   `;
 
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
     ${grid}${aiAxis}${thLines}${legend}
-    <path d="${aiPts}" fill="none" stroke="#a78bfa" stroke-width="2.2" stroke-opacity="0.92" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="${aiPts}" fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-opacity="0.9" stroke-linejoin="round" stroke-linecap="round"/>
     <path d="${depthPts}" fill="none" stroke="${depthColor}" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
-    <circle cx="${x(valid.length - 1)}" cy="${yA(last.ai_anomaly_score)}" r="3.6" fill="#a78bfa" stroke="#fff" stroke-width="1.4"/>
+    <circle cx="${x(valid.length - 1)}" cy="${yA(last.ai_anomaly_score)}" r="3.6" fill="#7c3aed" stroke="#fff" stroke-width="1.4"/>
     <circle cx="${x(valid.length - 1)}" cy="${yD(last.water_depth_cm)}" r="4.5" fill="${depthColor}" stroke="#fff" stroke-width="2"/>
-    <text x="${L}" y="${H - 8}" text-anchor="start" fill="#7c9cae" font-size="9">${firstTime}</text>
-    <text x="${W - R}" y="${H - 8}" text-anchor="end" fill="#7c9cae" font-size="9">${lastTime}</text>
+    <text x="${L}" y="${H - 8}" text-anchor="start" fill="#64748b" font-size="9">${firstTime}</text>
+    <text x="${W - R}" y="${H - 8}" text-anchor="end" fill="#64748b" font-size="9">${lastTime}</text>
   </svg>`;
 }
 
@@ -421,7 +421,7 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
 
   const aiEl = document.getElementById("kpiAiScore");
   aiEl.textContent = aiVal !== null ? aiVal.toFixed(1) : "-";
-  aiEl.style.color = aiVal !== null && aiVal >= 65 ? "#ff6475" : "#e6f7fc";
+  aiEl.style.color = aiVal !== null && aiVal >= 65 ? "#dc2626" : "#0f172a";
   document.getElementById("kpiAiComp").textContent = `AI 탐지 ${stats?.ai_anomalies || 0}건 / 임계값 ${stats?.threshold_anomalies || 0}건`;
 
   const dssBadge = document.getElementById("kpiDssBadge");
@@ -480,18 +480,18 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   const n1 = samcheokNodes[0], n2 = samcheokNodes[1];
   const m1 = document.getElementById("cardNode1Metrics");
   if (m1) {
-    const aiColor1 = n1.ai >= 65 ? "#ff6475" : "#a78bfa";
+    const aiColor1 = n1.ai >= 65 ? "#dc2626" : "#7c3aed";
     m1.innerHTML = `<strong>${n1.cm.toFixed(1)}<small> cm</small></strong><span class="pill ${pillClass(n1.status)}">${n1.status}</span><span>AI <b style="color:${aiColor1}">${n1.ai.toFixed(1)}</b>/100</span>${getV4Badge("esp32-drain-01")}<span>최근 ${logs1.length}건</span>`;
     document.getElementById("cardNode1Chart").innerHTML = buildDualSvgChart(
-      logs1, n1.warn || 10, n1.crit || 15, 560, 225, "#48c8ee"
+      logs1, n1.warn || 10, n1.crit || 15, 560, 225, "#0284c7"
     );
   }
   const m2 = document.getElementById("cardNode2Metrics");
   if (m2) {
-    const aiColor2 = n2.ai >= 65 ? "#ff6475" : "#a78bfa";
+    const aiColor2 = n2.ai >= 65 ? "#dc2626" : "#7c3aed";
     m2.innerHTML = `<strong>${n2.cm.toFixed(1)}<small> cm</small></strong><span class="pill ${pillClass(n2.status)}">${n2.status}</span><span>AI <b style="color:${aiColor2}">${n2.ai.toFixed(1)}</b>/100</span>${getV4Badge("esp32-drain-02")}<span>최근 ${logs2.length}건</span>`;
     document.getElementById("cardNode2Chart").innerHTML = buildDualSvgChart(
-      logs2, n2.warn || 10, n2.crit || 15, 560, 225, "#35d6a0"
+      logs2, n2.warn || 10, n2.crit || 15, 560, 225, "#059669"
     );
   }
 
@@ -499,7 +499,7 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   document.getElementById("overviewNodesBody").innerHTML = samcheokNodes
     .slice(0, 6)
     .map((n) => {
-      const activeMark = n.deviceId === activeDeviceId ? "background:#173950;" : "";
+      const activeMark = n.deviceId === activeDeviceId ? "background:#eff6ff;" : "";
       const badge = n.live ? '<span class="live-tag">LIVE</span>' : "";
       const sub = n.live ? `AI ${n.ai.toFixed(1)}` : "참고 지점";
       const clickFn = n.live && n.deviceId ? `switchActiveDevice('${n.deviceId}')` : `openTrendNode('${n.id}')`;
