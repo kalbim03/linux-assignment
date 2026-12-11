@@ -48,13 +48,27 @@ if [ -n "${MQTT_USERNAME:-}" ]; then
 fi
 mosquitto_pub "${PUB_ARGS[@]}"
 echo "  -> 테스트 MQTT 메시지 발행 완료 (seq_no=${TEST_SEQ})"
-sleep 2
+
+FOUND_ROW="0"
+for _ in 1 2 3 4 5; do
+    sleep 1
+    FOUND_ROW="$(mariadb -h "${DB_HOST:-127.0.0.1}" -P "${DB_PORT:-3306}" -u "${DB_USER}" -p"${DB_PASSWORD}" "${DB_NAME}" -Nse \
+        "SELECT COUNT(*) FROM water_level_logs WHERE device_id='esp32-drain-01' AND seq_no=${TEST_SEQ};" 2>/dev/null || echo 0)"
+    if [ "${FOUND_ROW}" -ge 1 ]; then
+        break
+    fi
+done
+if [ "${FOUND_ROW}" -lt 1 ]; then
+    echo "[ERROR] 발행한 테스트 메시지(seq_no=${TEST_SEQ})가 5초 내 MariaDB에 적재되지 않았습니다." >&2
+    exit 1
+fi
+echo "  -> DB 적재 검증 성공 (seq_no=${TEST_SEQ} 확인됨)"
 
 echo ""
 echo "======================================================================"
 echo " [5] MariaDB 테이블 적재 현황 확인"
 echo "======================================================================"
-mariadb -u "${DB_USER}" -p"${DB_PASSWORD}" "${DB_NAME}" -e "
+mariadb -h "${DB_HOST:-127.0.0.1}" -P "${DB_PORT:-3306}" -u "${DB_USER}" -p"${DB_PASSWORD}" "${DB_NAME}" -e "
 SELECT 'devices' AS table_name, COUNT(*) AS row_count FROM devices
 UNION ALL
 SELECT 'water_level_logs', COUNT(*) FROM water_level_logs

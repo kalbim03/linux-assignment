@@ -69,11 +69,19 @@ class DrainageProcessor:
         self.detector = detector
         self.alert_cooldown_sec = alert_cooldown_sec
 
-    def _should_emit_alert(self, device_id: str, alert_type: str, now: datetime) -> bool:
-        """DB 기준 쿨다운 판단: 멀티 프로세스·재시작 환경에서도 동일 유형 경고 도배 방지"""
+    def _should_emit_alert(
+        self,
+        device_id: str,
+        alert_type: str,
+        now: datetime,
+        severity: Optional[str] = None,
+    ) -> bool:
+        """DB 기준 쿨다운 판단: 동일 유형 도배 방지 (단, WARNING -> CRITICAL 상향 전환은 즉시 허용)"""
         if self.alert_cooldown_sec <= 0:
             return True
-        return not self.db.has_recent_alert(device_id, alert_type, self.alert_cooldown_sec, now=now)
+        return not self.db.has_recent_alert(
+            device_id, alert_type, self.alert_cooldown_sec, now=now, severity=severity
+        )
 
     def process_payload(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(payload, dict):
@@ -106,6 +114,7 @@ class DrainageProcessor:
 
         raw_status = str(payload.get("sensor_status") or "ok").strip()
         sensor_status = raw_status if raw_status in ALLOWED_SENSOR_STATUS else "invalid"
+        data_source = "mock" if str(payload.get("source") or "").strip().lower() == "mock" else "live"
         rssi = _parse_optional_int(payload.get("rssi"))
         raw_distance = _parse_optional_float(payload.get("distance_cm"))
         raw_depth = _parse_optional_float(payload.get("water_depth_cm"))
@@ -119,6 +128,7 @@ class DrainageProcessor:
                 latency_ms=latency_ms,
                 seq_no=seq_no,
                 sensor_status=sensor_status,
+                data_source=data_source,
                 rssi=rssi,
                 raw_distance=raw_distance,
                 raw_depth=raw_depth,
@@ -133,6 +143,7 @@ class DrainageProcessor:
         latency_ms: int,
         seq_no: int,
         sensor_status: str,
+        data_source: str,
         rssi: Optional[int],
         raw_distance: Optional[float],
         raw_depth: Optional[float],
@@ -162,9 +173,10 @@ class DrainageProcessor:
                 "threshold_is_anomaly": 0,
                 "inspection_needed": 1,
                 "status_label": "SENSOR_ERROR",
+                "data_source": data_source,
             }
             log_id = self.db.insert_log(record)
-            if log_id is not None and self._should_emit_alert(device_id, "SENSOR_ERROR", now):
+            if log_id is not None and self._should_emit_alert(device_id, "SENSOR_ERROR", now, severity="CRITICAL"):
                 self.db.insert_alert(
                     device_id=device_id,
                     log_id=log_id,
@@ -173,6 +185,7 @@ class DrainageProcessor:
                     message=f"초음파 센서 측정 오류 발생 ({sensor_status}) - 하드웨어 연결 점검 필요",
                     ai_score=None,
                     water_depth_cm=None,
+                    data_source=data_source,
                 )
             record["id"] = log_id
             return record
@@ -294,10 +307,11 @@ class DrainageProcessor:
             "threshold_is_anomaly": threshold_is_anomaly,
             "inspection_needed": inspection_needed,
             "status_label": status_label,
+            "data_source": data_source,
         }
 
         log_id = self.db.insert_log(record)
-        if log_id is not None and alert_type and self._should_emit_alert(device_id, alert_type, now):
+        if log_id is not None and alert_type and self._should_emit_alert(device_id, alert_type, now, severity=severity):
             self.db.insert_alert(
                 device_id=device_id,
                 log_id=log_id,
@@ -306,6 +320,7 @@ class DrainageProcessor:
                 message=reason,
                 ai_score=ai_score,
                 water_depth_cm=round(water_depth, 2),
+                data_source=data_source,
             )
 
         record["id"] = log_id

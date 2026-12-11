@@ -161,6 +161,7 @@ def api_simulate():
         "measured_at": now_str,
         "sensor_status": "ok",
         "rssi": random.randint(-64, -52),
+        "source": "mock",
     }
 
     if scenario == "sensor_error":

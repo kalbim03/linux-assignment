@@ -313,6 +313,91 @@ class TestDrainageCore(unittest.TestCase):
             self.assertEqual(rec["ai_is_anomaly"], 0, f"spike polluted step {idx}: {scores}")
             self.assertLess(rec["ai_anomaly_score"], 50.0, f"score jumped too high at step {idx}: {scores}")
 
+    def test_reset_preserves_live_sensor_records(self):
+        """P1-1: clear_test_data()는 mock 기록만 삭제하고 실측(live) 로그와 경고는 보존"""
+        self.processor.process_payload(
+            {
+                "device_id": "esp32-drain-01",
+                "seq_no": 701,
+                "measured_at": "2026-12-11 16:20:00",
+                "sensor_status": "timeout",
+                "water_depth_cm": None,
+            }
+        )
+        self.processor.process_payload(
+            {
+                "device_id": "esp32-drain-01",
+                "seq_no": 702,
+                "measured_at": "2026-12-11 16:20:20",
+                "sensor_status": "ok",
+                "water_depth_cm": 16.0,
+                "source": "mock",
+            }
+        )
+        res = self.db.clear_test_data("esp32-drain-01")
+        self.assertEqual(res["deleted_logs"], 1)
+        remaining_logs = self.db.get_recent_logs("esp32-drain-01", limit=10)
+        self.assertEqual(len(remaining_logs), 1)
+        self.assertEqual(remaining_logs[0]["seq_no"], 701)
+        remaining_alerts = self.db.get_alerts("esp32-drain-01", limit=10)
+        self.assertEqual(len(remaining_alerts), 1)
+        self.assertEqual(remaining_alerts[0]["alert_type"], "SENSOR_ERROR")
+
+    def test_warning_to_critical_escalation_bypasses_cooldown(self):
+        """P1-2: 15초 이내 WARNING -> CRITICAL 상향 전환은 쿨다운을 건너뛰고 CRITICAL 경고 기록"""
+        now_dt = datetime.now()
+        # 1) WARNING 수위 (11cm >= 10cm, < 15cm)
+        self.processor.process_payload(
+            {
+                "device_id": "esp32-drain-01",
+                "seq_no": 801,
+                "measured_at": now_dt.strftime("%Y-%m-%d %H:%M:%S"),
+                "sensor_status": "ok",
+                "water_depth_cm": 11.0,
+            }
+        )
+        # 2) 직후 CRITICAL 수위 (16cm >= 15cm, 2회 연속으로 3점 중앙값 통과)
+        for offset in (1, 2):
+            self.processor.process_payload(
+                {
+                    "device_id": "esp32-drain-01",
+                    "seq_no": 801 + offset,
+                    "measured_at": (now_dt + timedelta(seconds=offset)).strftime("%Y-%m-%d %H:%M:%S"),
+                    "sensor_status": "ok",
+                    "water_depth_cm": 16.0,
+                }
+            )
+        # 3) 같은 CRITICAL 반복은 쿨다운으로 1건만 유지
+        self.processor.process_payload(
+            {
+                "device_id": "esp32-drain-01",
+                "seq_no": 804,
+                "measured_at": (now_dt + timedelta(seconds=3)).strftime("%Y-%m-%d %H:%M:%S"),
+                "sensor_status": "ok",
+                "water_depth_cm": 16.5,
+            }
+        )
+        alerts = self.db.get_alerts("esp32-drain-01", limit=10)
+        crit_alerts = [a for a in alerts if a["alert_type"] == "THRESHOLD" and a["severity"] == "CRITICAL"]
+        self.assertEqual(len(crit_alerts), 1)
+
+    def test_expired_retained_testmode_does_not_reenable(self):
+        """P1-3: 만료된 updated_at을 가진 retained MQTT 테스트모드 ON 메시지는 재활성화되지 않음"""
+        from server.mqtt_collector import handle_mqtt_message
+
+        expired_str = (datetime.now() - timedelta(minutes=Config.TEST_MODE_TTL_MINUTES + 5)).strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+        raw = json.dumps({"enabled": True, "updated_at": expired_str}).encode("utf-8")
+        handle_mqtt_message(
+            topic=Config.MQTT_TOPIC_CONTROL,
+            raw_payload=raw,
+            retain=True,
+            db=self.db,
+            processor=self.processor,
+        )
+        self.assertFalse(is_test_mode_enabled())
+
 
 if __name__ == "__main__":
     unittest.main()

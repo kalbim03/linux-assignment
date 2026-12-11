@@ -42,9 +42,11 @@ def handle_mqtt_message(
 
         if topic == Config.MQTT_TOPIC_CONTROL:
             enabled = bool(payload.get("enabled", False))
-            set_test_mode(enabled)
-            if enabled:
+            state = set_test_mode(enabled, updated_at=payload.get("updated_at"))
+            if state["enabled"]:
                 logger.info("[TESTMODE] 활성화됨 - 실제 ESP32 수신을 무시하고 모의 데이터(source=mock)만 처리합니다.")
+            elif enabled and not state["enabled"]:
+                logger.info("[TESTMODE] 만료된 retained 제어 메시지 무시 - 실제 ESP32 센서 수신 유지.")
             else:
                 logger.info("[TESTMODE] 비활성화됨 - 실제 ESP32 센서 데이터 수신을 재개합니다.")
             return None

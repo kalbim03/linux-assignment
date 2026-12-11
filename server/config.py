@@ -57,13 +57,23 @@ def is_test_mode_enabled() -> bool:
         return False
 
 
-def set_test_mode(enabled: bool) -> dict:
-    """모의 테스트 모드 상태 저장"""
+def set_test_mode(enabled: bool, updated_at: str | None = None) -> dict:
+    """모의 테스트 모드 상태 저장 (retained 제어 메시지의 원래 updated_at 보존 및 만료 시 재활성화 차단)"""
     path = Path(Config.TEST_MODE_FILE)
     path.parent.mkdir(parents=True, exist_ok=True)
+    ts_str = updated_at or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    final_enabled = bool(enabled)
+    if final_enabled and updated_at and Config.TEST_MODE_TTL_MINUTES > 0:
+        try:
+            updated_dt = datetime.strptime(updated_at, "%Y-%m-%d %H:%M:%S")
+            if (datetime.now() - updated_dt).total_seconds() > Config.TEST_MODE_TTL_MINUTES * 60:
+                final_enabled = False
+                ts_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            ts_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     state = {
-        "enabled": bool(enabled),
-        "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "enabled": final_enabled,
+        "updated_at": ts_str,
     }
     path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
     return state

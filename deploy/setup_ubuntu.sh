@@ -14,12 +14,19 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_USER="${SUDO_USER:-ubuntu}"
 
-DB_USER="${DSS_DB_USER:-dss_user}"
-DB_PASSWORD="${DSS_DB_PASSWORD:-$(openssl rand -hex 12)}"
+FORCE_OVERWRITE_ENV="${FORCE_OVERWRITE_ENV:-0}"
+EXISTING_DB_USER=""
+EXISTING_DB_PASSWORD=""
+if [ -f "${PROJECT_DIR}/.env" ] && [ "${FORCE_OVERWRITE_ENV}" != "1" ]; then
+    EXISTING_DB_USER="$(grep -E '^DB_USER=' "${PROJECT_DIR}/.env" | head -n1 | cut -d= -f2- || true)"
+    EXISTING_DB_PASSWORD="$(grep -E '^DB_PASSWORD=' "${PROJECT_DIR}/.env" | head -n1 | cut -d= -f2- || true)"
+fi
+
+DB_USER="${DSS_DB_USER:-${EXISTING_DB_USER:-dss_user}}"
+DB_PASSWORD="${DSS_DB_PASSWORD:-${EXISTING_DB_PASSWORD:-$(openssl rand -hex 12)}}"
 MQTT_USER="${DSS_MQTT_USER:-}"
 MQTT_PASSWORD="${DSS_MQTT_PASSWORD:-}"
 UFW_SUBNET="${DSS_UFW_SUBNET:-}"
-FORCE_OVERWRITE_ENV="${FORCE_OVERWRITE_ENV:-0}"
 
 echo "[1/7] 시스템 패키지 업데이트, 시간대(KST) 및 필수 패키지 설치..."
 timedatectl set-timezone Asia/Seoul || true

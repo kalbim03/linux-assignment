@@ -14,8 +14,8 @@ CREATE TABLE IF NOT EXISTS devices (
     device_id          VARCHAR(64) PRIMARY KEY,
     location_name      VARCHAR(128) NOT NULL COMMENT '설치 위치 (예: 실험용 개방형 배수로 모형 #1)',
     sensor_height_cm   FLOAT NOT NULL DEFAULT 30.0 COMMENT '배수로 바닥부터 초음파 센서까지 높이(cm)',
-    warning_depth_cm   FLOAT NOT NULL DEFAULT 15.0 COMMENT '단순 임계값 주의 수위(cm)',
-    critical_depth_cm  FLOAT NOT NULL DEFAULT 22.0 COMMENT '단순 임계값 위험 수위(cm)',
+    warning_depth_cm   FLOAT NOT NULL DEFAULT 10.0 COMMENT '단순 임계값 주의 수위(cm)',
+    critical_depth_cm  FLOAT NOT NULL DEFAULT 15.0 COMMENT '단순 임계값 위험 수위(cm)',
     mqtt_status        VARCHAR(16) NOT NULL DEFAULT 'offline' COMMENT 'online / offline',
     last_seen_at       DATETIME NULL,
     created_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS water_level_logs (
     threshold_is_anomaly  TINYINT(1) NOT NULL DEFAULT 0 COMMENT '단순 임계값 이상 판정 (비교 검증용)',
     inspection_needed     TINYINT(1) NOT NULL DEFAULT 0 COMMENT '배수로 점검 필요 여부',
     status_label          VARCHAR(32) NOT NULL DEFAULT 'NORMAL' COMMENT 'NORMAL / WARNING / ANOMALY / SENSOR_ERROR',
+    data_source           VARCHAR(16) NOT NULL DEFAULT 'live' COMMENT 'live(실측) / mock(모의 테스트)',
     CONSTRAINT fk_logs_device FOREIGN KEY (device_id) REFERENCES devices(device_id)
         ON DELETE CASCADE ON UPDATE CASCADE,
     INDEX idx_logs_device_time (device_id, measured_at DESC),
@@ -60,6 +61,7 @@ CREATE TABLE IF NOT EXISTS alert_history (
     message         VARCHAR(255) NOT NULL,
     ai_score        FLOAT NULL,
     water_depth_cm  FLOAT NULL,
+    data_source     VARCHAR(16) NOT NULL DEFAULT 'live' COMMENT 'live(실측) / mock(모의 테스트)',
     acknowledged    TINYINT(1) NOT NULL DEFAULT 0,
     created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_alerts_device FOREIGN KEY (device_id) REFERENCES devices(device_id)
@@ -72,6 +74,6 @@ CREATE TABLE IF NOT EXISTS alert_history (
 -- 초기 기본 장치 등록 (#1, #2)
 INSERT INTO devices (device_id, location_name, sensor_height_cm, warning_depth_cm, critical_depth_cm, mqtt_status)
 VALUES
-    ('esp32-drain-01', '삼척시 도로변 개방형 배수로 실험 모형 #1', 30.0, 15.0, 22.0, 'offline'),
-    ('esp32-drain-02', '삼척시 도로변 개방형 배수로 실험 모형 #2', 30.0, 15.0, 22.0, 'offline')
+    ('esp32-drain-01', '삼척시 도로변 개방형 배수로 실험 모형 #1', 30.0, 10.0, 15.0, 'offline'),
+    ('esp32-drain-02', '삼척시 도로변 개방형 배수로 실험 모형 #2', 30.0, 10.0, 15.0, 'offline')
 ON DUPLICATE KEY UPDATE location_name = VALUES(location_name);

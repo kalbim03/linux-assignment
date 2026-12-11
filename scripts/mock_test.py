@@ -84,40 +84,58 @@ def _build_data_payload(
     }
 
 
-def _generate_scenario_steps(args: argparse.Namespace) -> List[Tuple[str, Optional[float], str]]:
+def _get_device_thresholds(device_id: str) -> Tuple[float, float]:
+    """대상 장치의 DB 설정 임계값(warning, critical) 조회 (실패 시 기본 10.0 / 15.0)"""
+    try:
+        db = Database()
+        dev = db.get_device(device_id)
+        if dev:
+            return float(dev.get("warning_depth_cm") or 10.0), float(dev.get("critical_depth_cm") or 15.0)
+    except Exception:
+        pass
+    return 10.0, 15.0
+
+
+def _generate_scenario_steps(
+    args: argparse.Namespace,
+    warning_cm: float = 10.0,
+    critical_cm: float = 15.0,
+) -> List[Tuple[str, Optional[float], str]]:
     """
-    명령어에 따른 (label, water_depth_cm, sensor_status) 리스트 생성
+    명령어와 대상 장치의 주의/위험 임계값에 따른 (label, water_depth_cm, sensor_status) 리스트 생성
     """
     cmd = args.command
     if cmd == "normal":
         count = max(1, args.count)
-        cur = 2.6
+        cur = 2.0
         out: List[Tuple[str, Optional[float], str]] = []
         for _ in range(count):
-            cur = max(2.1, min(3.2, cur + random.uniform(-0.12, 0.12)))
+            cur = max(1.5, min(2.8, cur + random.uniform(-0.12, 0.12)))
             out.append(("normal", round(cur, 2), "ok"))
         return out
 
     if cmd == "warning":
-        count = max(1, args.count)
-        return [("warning", round(random.uniform(10.5, 12.5), 2), "ok") for _ in range(count)]
+        count = max(2, args.count)
+        hi = min(critical_cm - 0.5, warning_cm + 2.0)
+        lo = min(hi, warning_cm + 0.5)
+        return [("warning", round(random.uniform(lo, hi), 2), "ok") for _ in range(count)]
 
     if cmd == "rapid":
         count = max(1, args.count)
-        # 급상승 패턴 (15cm 물통): 2.0cm -> 5.4cm -> 9.0cm -> 12.8cm -> 15.6cm
         depths = [2.0]
         cur = 2.0
+        step = max(2.8, (critical_cm - 2.0) / max(1, count - 1))
         for _ in range(count - 1):
-            cur = min(16.0, cur + random.uniform(3.2, 4.0))
+            cur = min(critical_cm + 1.5, cur + random.uniform(step * 0.85, step * 1.15))
             depths.append(round(cur, 2))
         if count == 1:
-            depths = [11.5]
+            depths = [round(warning_cm + 1.5, 2)]
         return [("rapid_rise", d, "ok") for d in depths]
 
     if cmd == "delay":
         count = max(1, args.count)
-        # 주의 임계값(10cm) 미만이지만 고수위(8.9~9.3cm)에서 배수되지 않고 정체
-        base = 9.1
+        # 주의 임계값 바로 아래에서 배수되지 않고 정체
+        base = max(6.5, warning_cm - 0.9)
         return [
             ("drainage_delay", round(base + random.uniform(-0.08, 0.08), 2), "ok")
             for _ in range(count)
@@ -125,12 +143,13 @@ def _generate_scenario_steps(args: argparse.Namespace) -> List[Tuple[str, Option
 
     if cmd == "irregular":
         count = max(1, args.count)
-        pattern = [3.5, 9.4, 3.0, 9.8, 3.6, 9.2, 3.2, 10.1]
+        hi = max(8.0, warning_cm - 0.4)
+        pattern = [3.5, round(hi, 1), 3.0, round(hi + 0.4, 1), 3.6, round(hi - 0.2, 1), 3.2, round(hi + 0.6, 1)]
         return [("irregular", pattern[i % len(pattern)], "ok") for i in range(count)]
 
     if cmd == "critical":
-        count = max(1, args.count)
-        return [("critical", round(random.uniform(15.2, 16.5), 2), "ok") for _ in range(count)]
+        count = max(2, args.count)
+        return [("critical", round(random.uniform(critical_cm + 0.5, critical_cm + 2.0), 2), "ok") for _ in range(count)]
 
     if cmd == "error":
         count = max(1, args.count)
@@ -612,9 +631,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             rc = _run_status_toggle(did, args.command, args.mode) or rc
         return rc
 
-    steps = _generate_scenario_steps(args)
     rc = 0
     for did in targets:
+        warn_cm, crit_cm = _get_device_thresholds(did)
+        steps = _generate_scenario_steps(args, warning_cm=warn_cm, critical_cm=crit_cm)
         if args.mode == "direct":
             rc = _run_direct_data(did, steps, args.interval) or rc
         else:

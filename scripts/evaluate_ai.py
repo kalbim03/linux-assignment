@@ -86,20 +86,24 @@ def find_optimal_threshold(depths, y_true):
 
 
 def main():
-    detector = DrainageAnomalyDetector()
-    # 합성 기준 데이터셋으로 모델 최신화 후 평가
-    detector.train_and_save(generate_normal_baseline_dataset())
-    samples = build_evaluation_scenarios()
+    import tempfile
+    from pathlib import Path
 
-    y_true = [s[1] for s in samples]
-    depths = [s[0]["water_depth_cm"] for s in samples]
-    y_ai = []
-    y_thresh_15 = []
+    with tempfile.TemporaryDirectory() as tmpdir:
+        detector = DrainageAnomalyDetector(model_path=str(Path(tmpdir) / "eval_iforest.joblib"))
+        # 서비스 모델 파일을 덮어쓰지 않고 임시 경로에서 평가 수행
+        detector.train_and_save(generate_normal_baseline_dataset())
+        samples = build_evaluation_scenarios()
 
-    for feat, _, _ in samples:
-        _, is_anom = detector.predict(feat)
-        y_ai.append(1 if is_anom else 0)
-        y_thresh_15.append(1 if feat["water_depth_cm"] >= 15.0 else 0)
+        y_true = [s[1] for s in samples]
+        depths = [s[0]["water_depth_cm"] for s in samples]
+        y_ai = []
+        y_thresh_15 = []
+
+        for feat, _, _ in samples:
+            _, is_anom = detector.predict(feat)
+            y_ai.append(1 if is_anom else 0)
+            y_thresh_15.append(1 if feat["water_depth_cm"] >= 15.0 else 0)
 
     m_ai = calc_metrics(y_true, y_ai)
     m_th15 = calc_metrics(y_true, y_thresh_15)

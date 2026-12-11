@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS water_level_logs (
     threshold_is_anomaly  INTEGER NOT NULL DEFAULT 0,
     inspection_needed     INTEGER NOT NULL DEFAULT 0,
     status_label          TEXT NOT NULL DEFAULT 'NORMAL',
+    data_source           TEXT NOT NULL DEFAULT 'live',
     FOREIGN KEY (device_id) REFERENCES devices(device_id),
     UNIQUE (device_id, seq_no, measured_at)
 );
@@ -67,6 +68,7 @@ CREATE TABLE IF NOT EXISTS alert_history (
     message         TEXT NOT NULL,
     ai_score        REAL NULL,
     water_depth_cm  REAL NULL,
+    data_source     TEXT NOT NULL DEFAULT 'live',
     acknowledged    INTEGER NOT NULL DEFAULT 0,
     created_at      TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     FOREIGN KEY (device_id) REFERENCES devices(device_id),
@@ -88,15 +90,39 @@ class Database:
         if self.backend == "sqlite":
             Path(Config.SQLITE_PATH).parent.mkdir(parents=True, exist_ok=True)
             self._init_sqlite()
+            self._ensure_data_source_columns()
         elif self.backend == "mariadb":
             if pymysql is None:
                 raise RuntimeError("PyMySQL이 설치되어 있지 않습니다. requirements.txt를 설치하세요.")
+            try:
+                self._ensure_data_source_columns()
+            except Exception:
+                pass
         else:
             raise ValueError(f"지원하지 않는 DB_BACKEND: {self.backend}")
 
     def _init_sqlite(self) -> None:
         with self._connect() as conn:
             conn.executescript(SQLITE_SCHEMA)
+            conn.commit()
+
+    def _ensure_data_source_columns(self) -> None:
+        """기존 DB 테이블에 data_source 컬럼이 없으면 안전하게 추가 (실측/모의 구분용)"""
+        with self._connect() as conn:
+            cur = conn.cursor()
+            for table in ("water_level_logs", "alert_history"):
+                try:
+                    if self.backend == "sqlite":
+                        cur.execute(f"PRAGMA table_info({table})")
+                        cols = {row["name"] for row in cur.fetchall()}
+                        if "data_source" not in cols:
+                            cur.execute(f"ALTER TABLE {table} ADD COLUMN data_source TEXT NOT NULL DEFAULT 'live'")
+                    else:
+                        cur.execute(f"SHOW COLUMNS FROM {table} LIKE 'data_source'")
+                        if not cur.fetchone():
+                            cur.execute(f"ALTER TABLE {table} ADD COLUMN data_source VARCHAR(16) NOT NULL DEFAULT 'live'")
+                except Exception:
+                    pass
             conn.commit()
 
     def _open_raw_connection(self):
@@ -242,11 +268,11 @@ class Database:
             "distance_cm", "water_depth_cm", "delta_depth_cm", "rate_cm_per_min",
             "rolling_mean_cm", "rolling_std_cm", "drainage_deviation",
             "sensor_status", "rssi", "ai_anomaly_score", "ai_is_anomaly",
-            "threshold_is_anomaly", "inspection_needed", "status_label",
+            "threshold_is_anomaly", "inspection_needed", "status_label", "data_source",
         ]
         placeholders = ", ".join(["%s"] * len(cols))
         sql = f"INSERT INTO water_level_logs ({', '.join(cols)}) VALUES ({placeholders})"
-        values = tuple(record.get(c) for c in cols)
+        values = tuple(record.get(c, "live" if c == "data_source" else None) for c in cols)
         try:
             with self._connect() as conn:
                 cur = conn.cursor()
@@ -259,23 +285,6 @@ class Database:
                 return None
             raise
 
-    def has_recent_alert(self, device_id: str, alert_type: str, cooldown_sec: float = 15.0) -> bool:
-        """프로세스/워커 간 공유되는 DB 기반 경고 쿨다운 조회"""
-        if cooldown_sec <= 0:
-            return False
-        cutoff = (datetime.now() - timedelta(seconds=cooldown_sec)).strftime("%Y-%m-%d %H:%M:%S")
-        with self._connect() as conn:
-            cur = conn.cursor()
-            cur.execute(
-                self._ph(
-                    "SELECT id FROM alert_history "
-                    "WHERE device_id = %s AND alert_type = %s AND created_at >= %s "
-                    "ORDER BY id DESC LIMIT 1"
-                ),
-                (device_id, alert_type, cutoff),
-            )
-            return cur.fetchone() is not None
-
     def insert_alert(
         self,
         device_id: str,
@@ -285,16 +294,17 @@ class Database:
         message: str,
         ai_score: Optional[float],
         water_depth_cm: Optional[float],
+        data_source: str = "live",
     ) -> int:
         with self._connect() as conn:
             cur = conn.cursor()
             cur.execute(
                 self._ph(
                     "INSERT INTO alert_history "
-                    "(device_id, log_id, alert_type, severity, message, ai_score, water_depth_cm) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s)"
+                    "(device_id, log_id, alert_type, severity, message, ai_score, water_depth_cm, data_source) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)"
                 ),
-                (device_id, log_id, alert_type, severity, message, ai_score, water_depth_cm),
+                (device_id, log_id, alert_type, severity, message, ai_score, water_depth_cm, data_source),
             )
             conn.commit()
             return int(cur.lastrowid)
@@ -305,22 +315,33 @@ class Database:
         alert_type: str,
         cooldown_sec: float,
         now: Optional[datetime] = None,
+        severity: Optional[str] = None,
     ) -> bool:
-        """멀티 프로세스·재시작 환경에서도 일관된 경고 쿨다운 판단 (DB 기준)"""
+        """멀티 프로세스·재시작 환경에서도 일관된 경고 쿨다운 판단 (CRITICAL 상향 전환은 즉시 허용)"""
         if cooldown_sec <= 0:
             return False
         ref = now or datetime.now()
         cutoff_str = (ref - timedelta(seconds=cooldown_sec)).strftime("%Y-%m-%d %H:%M:%S")
         with self._connect() as conn:
             cur = conn.cursor()
-            cur.execute(
-                self._ph(
-                    "SELECT 1 FROM alert_history "
-                    "WHERE device_id = %s AND alert_type = %s AND created_at >= %s "
-                    "LIMIT 1"
-                ),
-                (device_id, alert_type, cutoff_str),
-            )
+            if severity == "CRITICAL":
+                cur.execute(
+                    self._ph(
+                        "SELECT 1 FROM alert_history "
+                        "WHERE device_id = %s AND alert_type = %s AND severity = 'CRITICAL' AND created_at >= %s "
+                        "LIMIT 1"
+                    ),
+                    (device_id, alert_type, cutoff_str),
+                )
+            else:
+                cur.execute(
+                    self._ph(
+                        "SELECT 1 FROM alert_history "
+                        "WHERE device_id = %s AND alert_type = %s AND created_at >= %s "
+                        "LIMIT 1"
+                    ),
+                    (device_id, alert_type, cutoff_str),
+                )
             return cur.fetchone() is not None
 
     def get_alerts(self, device_id: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
@@ -369,23 +390,24 @@ class Database:
             }
 
     def clear_test_data(self, device_id: Optional[str] = None) -> Dict[str, int]:
-        """모의 테스트 후 로그 및 경고 이력 초기화"""
+        """모의 테스트(data_source='mock') 로그 및 경고만 선별 삭제하여 실측(live) 기록 보호"""
         with self._connect() as conn:
             cur = conn.cursor()
             if device_id:
-                cur.execute(self._ph("DELETE FROM alert_history WHERE device_id = %s"), (device_id,))
-                deleted_alerts = cur.rowcount
-                cur.execute(self._ph("DELETE FROM water_level_logs WHERE device_id = %s"), (device_id,))
-                deleted_logs = cur.rowcount
                 cur.execute(
-                    self._ph("UPDATE devices SET mqtt_status = 'offline', last_seen_at = NULL WHERE device_id = %s"),
+                    self._ph("DELETE FROM alert_history WHERE device_id = %s AND data_source = 'mock'"),
                     (device_id,),
                 )
-            else:
-                cur.execute("DELETE FROM alert_history")
                 deleted_alerts = cur.rowcount
-                cur.execute("DELETE FROM water_level_logs")
+                cur.execute(
+                    self._ph("DELETE FROM water_level_logs WHERE device_id = %s AND data_source = 'mock'"),
+                    (device_id,),
+                )
                 deleted_logs = cur.rowcount
-                cur.execute("UPDATE devices SET mqtt_status = 'offline', last_seen_at = NULL")
+            else:
+                cur.execute("DELETE FROM alert_history WHERE data_source = 'mock'")
+                deleted_alerts = cur.rowcount
+                cur.execute("DELETE FROM water_level_logs WHERE data_source = 'mock'")
+                deleted_logs = cur.rowcount
             conn.commit()
             return {"deleted_logs": int(deleted_logs), "deleted_alerts": int(deleted_alerts)}
