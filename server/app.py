@@ -6,9 +6,11 @@ from datetime import datetime
 import hmac
 import json
 import random
+import socket
 from urllib.error import URLError
+from urllib.parse import urlparse
 from urllib.request import urlopen
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, Response, jsonify, render_template, request, stream_with_context
 
 from server.ai_model import DrainageAnomalyDetector
 from server.config import Config, is_test_mode_enabled, set_test_mode
@@ -128,6 +130,93 @@ def api_v4_proxy(endpoint: str):
             return jsonify(payload)
     except (URLError, TimeoutError, OSError, ValueError):
         return jsonify({"available": False, "endpoint": endpoint})
+
+
+def _resolve_camera_base_url() -> str:
+    """mDNS(.local) 호스트가 IPv6 link-local로 먼저 잡혀 지연되는 현상을 막기 위해 IPv4로 해석"""
+    base = Config.CORAL_CAMERA_URL
+    if not base:
+        return ""
+    parsed = urlparse(base)
+    host = parsed.hostname
+    if not host:
+        return base
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+        if infos:
+            ipv4 = infos[0][4][0]
+            return f"{parsed.scheme}://{ipv4}:{port}"
+    except OSError:
+        pass
+    return base
+
+
+@app.route("/api/camera/status")
+def api_camera_status():
+    """Coral Dev Board 카메라 노드 연결 상태 확인"""
+    base = _resolve_camera_base_url()
+    if not base:
+        return jsonify({"available": False, "error": "CORAL_CAMERA_URL not configured"})
+    try:
+        with urlopen(f"{base}/health", timeout=1.5) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+            if isinstance(payload, dict):
+                payload["available"] = payload.get("status") == "ok"
+                payload["url"] = base
+            return jsonify(payload)
+    except (URLError, TimeoutError, OSError, ValueError):
+        return jsonify({"available": False, "url": base})
+
+
+@app.route("/api/camera/stream")
+def api_camera_stream():
+    """Coral Dev Board 실시간 MJPEG 스트림 프록시"""
+    base = _resolve_camera_base_url()
+    if not base:
+        return jsonify({"error": "camera_not_configured"}), 503
+    try:
+        upstream = urlopen(f"{base}/stream", timeout=5)
+    except (URLError, TimeoutError, OSError):
+        return jsonify({"error": "camera_offline"}), 503
+
+    def _generate():
+        try:
+            while True:
+                chunk = upstream.read(4096)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            try:
+                upstream.close()
+            except Exception:
+                pass
+
+    content_type = upstream.headers.get("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+    return Response(
+        stream_with_context(_generate()),
+        mimetype=content_type,
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+    )
+
+
+@app.route("/api/camera/snapshot")
+def api_camera_snapshot():
+    """Coral Dev Board 최신 JPEG 스냅샷 프록시"""
+    base = _resolve_camera_base_url()
+    if not base:
+        return jsonify({"error": "camera_not_configured"}), 503
+    try:
+        with urlopen(f"{base}/snapshot", timeout=3) as resp:
+            data = resp.read()
+        return Response(
+            data,
+            mimetype="image/jpeg",
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
+    except (URLError, TimeoutError, OSError):
+        return jsonify({"error": "camera_offline"}), 503
 
 
 @app.route("/api/devices/<device_id>/calibrate", methods=["POST"])
@@ -270,4 +359,4 @@ def api_simulate():
 
 
 if __name__ == "__main__":
-    app.run(host=Config.FLASK_HOST, port=Config.FLASK_PORT, debug=Config.FLASK_DEBUG)
+    app.run(host=Config.FLASK_HOST, port=Config.FLASK_PORT, debug=Config.FLASK_DEBUG, threaded=True)

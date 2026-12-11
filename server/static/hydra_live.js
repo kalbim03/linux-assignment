@@ -512,6 +512,7 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
       logs2, n2.warn || 10, n2.crit || 15, 560, 225, "#059669"
     );
   }
+  updateCoralCameraPanel(n1, n2);
 
   // 하단 1: 배수로별 현재 상태 표 (LIVE 노드 클릭 시 해당 장치로 즉시 전환)
   document.getElementById("overviewNodesBody").innerHTML = samcheokNodes
@@ -873,8 +874,116 @@ function loadSamcheokWeather() {
     });
 }
 
+// ===== 8-1. Coral 카메라 노드 상태 조회 및 이상 시 자동 화면 송출 =====
+let manualCameraOn = false;
+let cameraStreamingActive = false;
+let coralCameraAvailable = false;
+
+async function pollCoralCameraStatus() {
+  const healthEl = document.getElementById("healthCoralCam");
+  const connText = document.getElementById("coralCamConnText");
+  const metaEl = document.getElementById("coralCamMeta");
+  try {
+    const res = await fetch("/api/camera/status");
+    const data = await res.json();
+    coralCameraAvailable = Boolean(data && data.available);
+    if (healthEl) {
+      healthEl.textContent = coralCameraAvailable ? `ONLINE (${data.device || "/dev/video1"})` : "OFFLINE";
+      healthEl.className = `pill ${coralCameraAvailable ? "ok" : "bad"}`;
+    }
+    if (connText) {
+      connText.textContent = coralCameraAvailable
+        ? `● Coral 카메라 연결됨 (${data.width || 640}×${data.height || 480})`
+        : "○ Coral 카메라 오프라인";
+      connText.style.color = coralCameraAvailable ? "#059669" : "#dc2626";
+    }
+    if (metaEl && data.url) {
+      metaEl.textContent = `${data.url.replace(/^https?:\/\//, "")} · ${data.device || "/dev/video1"}`;
+    }
+  } catch (e) {
+    coralCameraAvailable = false;
+    if (healthEl) {
+      healthEl.textContent = "OFFLINE";
+      healthEl.className = "pill bad";
+    }
+    if (connText) {
+      connText.textContent = "○ Coral 카메라 연결 확인 실패";
+      connText.style.color = "#dc2626";
+    }
+  }
+}
+
+function toggleManualCamera() {
+  manualCameraOn = !manualCameraOn;
+  const btn = document.getElementById("coralCamToggleBtn");
+  if (btn) {
+    btn.textContent = manualCameraOn ? "⏹ 수동 중지" : "▶ 수동 송출";
+    btn.classList.toggle("done", manualCameraOn);
+  }
+  updateCoralCameraPanel(samcheokNodes[0], samcheokNodes[1]);
+}
+
+function updateCoralCameraPanel(n1, n2) {
+  const box = document.getElementById("coralCamBox");
+  const badge = document.getElementById("coralCamBadge");
+  const standby = document.getElementById("coralCamStandby");
+  const stage = document.getElementById("coralCamStage");
+  const img = document.getElementById("coralCamImg");
+  const reasonEl = document.getElementById("coralCamReason");
+  const snapBtn = document.getElementById("coralCamSnapBtn");
+  if (!box || !stage || !img) return;
+
+  const alertNodes = [n1, n2].filter((n) => n && (n.status === "위험" || n.status === "주의" || n.ai >= 65));
+  const isAlert = alertNodes.length > 0;
+  const shouldStream = isAlert || manualCameraOn;
+
+  box.classList.toggle("alert-active", isAlert);
+  if (badge) {
+    if (isAlert) {
+      badge.textContent = "🚨 이상 감지 · 자동 송출 중";
+      badge.className = "pill bad";
+    } else if (manualCameraOn) {
+      badge.textContent = "수동 송출 중";
+      badge.className = "pill warn";
+    } else {
+      badge.textContent = "대기 중 (정상)";
+      badge.className = "pill ok";
+    }
+  }
+
+  if (shouldStream) {
+    if (standby) standby.style.display = "none";
+    stage.style.display = "flex";
+    if (snapBtn) snapBtn.style.display = "inline-block";
+    if (reasonEl) {
+      if (isAlert) {
+        const desc = alertNodes
+          .map((n) => `${n.deviceId === "esp32-drain-01" ? "LIVE #1" : "LIVE #2"} ${n.status} (${n.cm.toFixed(1)}cm · AI ${n.ai.toFixed(1)})`)
+          .join(" / ");
+        reasonEl.textContent = `LIVE 자동 송출 · ${desc}`;
+      } else {
+        reasonEl.textContent = "LIVE 수동 미리보기 · Coral Dev Board";
+      }
+    }
+    if (!cameraStreamingActive) {
+      img.src = `/api/camera/stream?t=${Date.now()}`;
+      cameraStreamingActive = true;
+    }
+  } else {
+    if (cameraStreamingActive) {
+      img.removeAttribute("src");
+      cameraStreamingActive = false;
+    }
+    stage.style.display = "none";
+    if (standby) standby.style.display = "flex";
+    if (snapBtn) snapBtn.style.display = "none";
+  }
+}
+
 // 초기 실행
 loadSamcheokWeather();
 setInterval(loadSamcheokWeather, 30 * 60 * 1000);
+pollCoralCameraStatus();
+setInterval(pollCoralCameraStatus, 3000);
 fetchDashboard();
 setInterval(fetchDashboard, 500);
