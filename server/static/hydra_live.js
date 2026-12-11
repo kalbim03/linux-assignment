@@ -2,8 +2,8 @@ let activeDeviceId = document.body.dataset.deviceId || "esp32-drain-01";
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const LIVE_DEVICE_META = {
-  "esp32-drain-01": { label: "삼척 배수로 #1 (LIVE)", lat: 37.4548, lng: 129.1588 },
-  "esp32-drain-02": { label: "삼척 배수로 #2 (LIVE)", lat: 37.4522, lng: 129.1714 },
+  "esp32-drain-01": { label: "배수로 1 (LIVE)", lat: 37.4548, lng: 129.1588 },
+  "esp32-drain-02": { label: "배수로 2 (LIVE)", lat: 37.4522, lng: 129.1714 },
 };
 
 function switchActiveDevice(newId) {
@@ -232,7 +232,7 @@ function updateLiveMapMarkers() {
     .filter((n) => n.live && n.deviceId)
     .forEach((liveNode) => {
       const color = liveNode.status === "위험" ? "#ff5867" : liveNode.status === "주의" ? "#ffc34d" : "#45dfa7";
-      const tag = liveNode.deviceId === "esp32-drain-01" ? "LIVE #1" : "LIVE #2";
+      const tag = liveNode.deviceId === "esp32-drain-01" ? "배수로 1" : "배수로 2";
       const tooltipText = `[${tag}] ${liveNode.cm.toFixed(1)}cm · ${liveNode.status}`;
       ["samcheok-map", "samcheok-alarm-map"].forEach((mapId) => {
         const m = liveMarkers[`${mapId}:${liveNode.deviceId}`];
@@ -455,11 +455,11 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
       sub.textContent = enableCamClick ? `${baseSub} · 📹 클릭하여 카메라 확인` : baseSub;
       if (enableCamClick) {
         card.classList.add("dss-clickable");
-        card.title = "클릭하여 배수로 #1 실시간 현장 카메라 열기";
+        card.title = "클릭하여 배수로 1 실시간 현장 카메라 열기";
         card.onclick = () => {
           const depthTxt = lat?.water_depth_cm != null ? `${Number(lat.water_depth_cm).toFixed(1)}cm` : "-";
           const aiTxt = lat?.ai_anomaly_score != null ? `AI ${Number(lat.ai_anomaly_score).toFixed(1)}` : "";
-          openCoralCameraModal(`LIVE #1 ${badge.textContent} (${depthTxt}${aiTxt ? " · " + aiTxt : ""})`);
+          openCoralCameraModal(`배수로 1 ${badge.textContent} (${depthTxt}${aiTxt ? " · " + aiTxt : ""})`);
         };
       }
     } else if (isWarn) {
@@ -468,10 +468,10 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
       sub.textContent = enableCamClick ? "주의 수위 도달 · 📹 클릭하여 카메라 확인" : "주의 수위 도달 — 지속 관찰";
       if (enableCamClick) {
         card.classList.add("dss-clickable");
-        card.title = "클릭하여 배수로 #1 실시간 현장 카메라 열기";
+        card.title = "클릭하여 배수로 1 실시간 현장 카메라 열기";
         card.onclick = () => {
           const depthTxt = lat?.water_depth_cm != null ? `${Number(lat.water_depth_cm).toFixed(1)}cm` : "-";
-          openCoralCameraModal(`LIVE #1 주의 수위 도달 (${depthTxt})`);
+          openCoralCameraModal(`배수로 1 주의 수위 도달 (${depthTxt})`);
         };
       }
     } else {
@@ -642,7 +642,7 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
       const on = d.mqtt_status === "online";
       const camCell =
         d.device_id === "esp32-drain-01"
-          ? `<button type="button" class="zero-btn" onclick="event.stopPropagation();openCoralCameraModal('장치 현황 · LIVE #1 실시간 현장 카메라')">📹 캠 보기</button>`
+          ? `<button type="button" class="zero-btn" onclick="event.stopPropagation();openCoralCameraModal('장치 현황 · 배수로 1 실시간 현장 카메라')">📹 캠 보기</button>`
           : `<span style="color:#94a3b8;font-size:10px">-</span>`;
       return `<tr style="cursor:pointer" onclick="switchActiveDevice('${esc(d.device_id)}')">
         <td><span class="live-tag">LIVE</span><b>${esc(d.device_id)}</b></td>
@@ -945,7 +945,7 @@ function openCoralCameraModal(reasonText) {
   modal.classList.add("open");
   if (reasonEl) {
     reasonEl.textContent = coralCameraAvailable
-      ? reasonText || "배수로 #1 경고 감지 · 실시간 현장 영상"
+      ? reasonText || "배수로 1 경고 감지 · 실시간 현장 영상"
       : "Coral 카메라 노드가 현재 오프라인입니다 (전원/Wi-Fi 확인)";
   }
   if (badge) {
@@ -1005,7 +1005,7 @@ function updateCoralCameraPanel(n1, n2) {
   const modal = document.getElementById("coralCamModal");
   const reasonEl = document.getElementById("coralCamReason");
   if (modal && modal.classList.contains("open") && reasonEl && n1) {
-    reasonEl.textContent = `LIVE #1 ${n1.status} · 수위 ${n1.cm.toFixed(1)}cm · AI ${n1.ai.toFixed(1)}`;
+    reasonEl.textContent = `배수로 1 ${n1.status} · 수위 ${n1.cm.toFixed(1)}cm · AI ${n1.ai.toFixed(1)}`;
   }
 }
 

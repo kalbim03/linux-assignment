@@ -265,9 +265,9 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
   <div class="toolbar-group">
     <span style="color:#58d8f7;font-size:10px;font-weight:700;">시연:</span>
     <select id="simTarget" class="tool-select" title="실시간 시연 및 시나리오 버튼 적용 대상">
-      <option value="all" selected>#1 + #2 동시</option>
-      <option value="esp32-drain-01">#1만 (drain-01)</option>
-      <option value="esp32-drain-02">#2만 (drain-02)</option>
+      <option value="all" selected>배수로 1 + 2 동시</option>
+      <option value="esp32-drain-01">배수로 1만 (drain-01)</option>
+      <option value="esp32-drain-02">배수로 2만 (drain-02)</option>
     </select>
     <select id="streamMode" class="tool-select">
       <option value="auto_cycle">전체 시나리오 자동 순환</option>
@@ -322,44 +322,44 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
       <!-- 상단 핵심 KPI 4종 (#1/#2 듀얼 수위, #1/#2 듀얼 AI 점수, #1 DSS, #2 DSS) -->
       <div class="summary-4col">
         <div class="stat">
-          <label>현재 실측 수위 (LIVE #1 / #2)</label>
+          <label>현재 실측 수위 (배수로 1 / 배수로 2)</label>
           <div class="dual-kpi-row">
-            <span class="dual-kpi-item"><span class="dual-kpi-tag n1">#1</span><strong id="kpiDepth1">-</strong><em>cm</em></span>
-            <span class="dual-kpi-item"><span class="dual-kpi-tag n2">#2</span><strong id="kpiDepth2">-</strong><em>cm</em></span>
+            <span class="dual-kpi-item"><span class="dual-kpi-tag n1">배수로 1</span><strong id="kpiDepth1">-</strong><em>cm</em></span>
+            <span class="dual-kpi-item"><span class="dual-kpi-tag n2">배수로 2</span><strong id="kpiDepth2">-</strong><em>cm</em></span>
           </div>
-          <span class="sub" id="kpiRate">속도 #1 - · #2 - cm/min</span>
+          <span class="sub" id="kpiRate">속도 배수로1 - · 배수로2 - cm/min</span>
         </div>
         <div class="stat">
-          <label>AI 이상 점수 (LIVE #1 / #2)</label>
+          <label>AI 이상 점수 (배수로 1 / 배수로 2)</label>
           <div class="dual-kpi-row">
-            <span class="dual-kpi-item"><span class="dual-kpi-tag n1">#1</span><strong id="kpiAiScore1">-</strong><em>점</em></span>
-            <span class="dual-kpi-item"><span class="dual-kpi-tag n2">#2</span><strong id="kpiAiScore2">-</strong><em>점</em></span>
+            <span class="dual-kpi-item"><span class="dual-kpi-tag n1">배수로 1</span><strong id="kpiAiScore1">-</strong><em>점</em></span>
+            <span class="dual-kpi-item"><span class="dual-kpi-tag n2">배수로 2</span><strong id="kpiAiScore2">-</strong><em>점</em></span>
           </div>
           <span class="sub" id="kpiAiComp">기준 65점 이상 · AI 탐지 0건</span>
         </div>
         <div id="kpiDssCard1" class="stat dss-stat">
-          <label>배수로 #1 점검 필요성 (DSS)</label>
+          <label>배수로 1 점검 필요성 (DSS)</label>
           <div id="kpiDssBadge1" class="dss-full-badge">● 정상 운영</div>
           <span class="sub" id="kpiDssSub1">특이 배수 이상 징후 없음</span>
         </div>
         <div id="kpiDssCard2" class="stat dss-stat">
-          <label>배수로 #2 점검 필요성 (DSS)</label>
+          <label>배수로 2 점검 필요성 (DSS)</label>
           <div id="kpiDssBadge2" class="dss-full-badge">● 정상 운영</div>
           <span class="sub" id="kpiDssSub2">특이 배수 이상 징후 없음</span>
         </div>
       </div>
 
-      <!-- 중단: ESP32 #1 & #2 실시간 수위 + AI 이상 평가 통합 그래프 (2열 나란히) -->
+      <!-- 중단: 배수로 1 & 배수로 2 실시간 수위 + AI 이상 평가 통합 그래프 (2열 나란히) -->
       <div class="overview-dual-grid">
         <div class="box">
-          <div class="boxtitle"><span><span class="live-tag">LIVE #1</span>노드 01 수위 · AI 이상 평가</span><small id="cardNode1Meta">esp32-drain-01 · AI 기준 65점</small><button type="button" class="zero-btn" id="camBtn1" title="배수로 #1 Coral 실시간 현장 카메라 열기" onclick="openCoralCameraModal('LIVE #1 현장 카메라 (수동 확인)')">📹 카메라</button><button type="button" class="zero-btn" id="zeroBtn1" title="현재 빈 물통 거리를 0cm 기준 높이로 설정" onclick="calibrateZero('esp32-drain-01', this)">⌖ 영점 조절</button></div>
+          <div class="boxtitle"><span><span class="live-tag">LIVE</span>배수로 1 수위 · AI 이상 평가</span><small id="cardNode1Meta">esp32-drain-01 · AI 기준 65점</small><button type="button" class="zero-btn" id="camBtn1" title="배수로 1 Coral 실시간 현장 카메라 열기" onclick="openCoralCameraModal('배수로 1 현장 카메라 (수동 확인)')">📹 카메라</button><button type="button" class="zero-btn" id="zeroBtn1" title="현재 빈 물통 거리를 0cm 기준 높이로 설정" onclick="calibrateZero('esp32-drain-01', this)">⌖ 영점 조절</button></div>
           <div class="inner">
             <div id="cardNode1Metrics" class="featured-level-metrics">대기 중...</div>
             <div id="cardNode1Chart" class="mini-live-chart"></div>
           </div>
         </div>
         <div class="box">
-          <div class="boxtitle"><span><span class="live-tag">LIVE #2</span>노드 02 수위 · AI 이상 평가</span><small id="cardNode2Meta">esp32-drain-02 · AI 기준 65점</small><button type="button" class="zero-btn" id="zeroBtn2" title="현재 빈 물통 거리를 0cm 기준 높이로 설정" onclick="calibrateZero('esp32-drain-02', this)">⌖ 영점 조절</button></div>
+          <div class="boxtitle"><span><span class="live-tag">LIVE</span>배수로 2 수위 · AI 이상 평가</span><small id="cardNode2Meta">esp32-drain-02 · AI 기준 65점</small><button type="button" class="zero-btn" id="zeroBtn2" title="현재 빈 물통 거리를 0cm 기준 높이로 설정" onclick="calibrateZero('esp32-drain-02', this)">⌖ 영점 조절</button></div>
           <div class="inner">
             <div id="cardNode2Metrics" class="featured-level-metrics">대기 중...</div>
             <div id="cardNode2Chart" class="mini-live-chart"></div>
@@ -501,10 +501,10 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
 </div>
 
 <!-- ESP #1 경고 클릭 시 열리는 Coral 실시간 카메라 팝업 모달 -->
-<div id="coralCamModal" class="cam-modal-backdrop" role="dialog" aria-modal="true" aria-label="배수로 #1 현장 실시간 카메라" onclick="if(event.target===this)closeCoralCameraModal()">
+<div id="coralCamModal" class="cam-modal-backdrop" role="dialog" aria-modal="true" aria-label="배수로 1 현장 실시간 카메라" onclick="if(event.target===this)closeCoralCameraModal()">
   <div class="cam-modal">
     <div class="cam-modal-head">
-      <span>📹 배수로 #1 (esp32-drain-01) 현장 실시간 카메라</span>
+      <span>📹 배수로 1 (esp32-drain-01) 현장 실시간 카메라</span>
       <span id="coralCamBadge" class="pill bad">LIVE</span>
       <div class="coral-cam-actions">
         <small id="coralCamMeta" style="color:#64748b;font-weight:600;">Coral Edge TPU · /dev/video1</small>
@@ -518,7 +518,7 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
         <img id="coralCamImg" alt="Coral 현장 실시간 영상" />
         <div class="coral-cam-overlay">
           <i class="coral-cam-dot"></i>
-          <span id="coralCamReason">배수로 #1 경고 감지 · 실시간 현장 영상</span>
+          <span id="coralCamReason">배수로 1 경고 감지 · 실시간 현장 영상</span>
         </div>
       </div>
     </div>
