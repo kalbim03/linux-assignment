@@ -24,7 +24,9 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
 .logo.samcheok-mark svg{display:block;width:100%;height:100%;overflow:visible}
 .brand{font-weight:bold;font-size:14px;letter-spacing:.25px;color:#f0f7fb}
 .brand small{display:block;font-size:9px;font-weight:normal;letter-spacing:.7px;color:#7f9bad;margin-top:4px}
-.topright{margin-left:auto;display:flex;align-items:center;gap:16px;color:#b9cfdb;font-size:11px;flex-wrap:wrap}
+.topright{margin-left:auto;display:flex;align-items:center;gap:14px;color:#b9cfdb;font-size:11px;flex-wrap:wrap}
+.top-latency{padding:3px 9px;border-radius:99px;background:rgba(16,42,60,.85);border:1px solid #2b546c;color:#9fc0d1;font-size:10px}
+.top-latency b{color:#58d8f7;font-size:11px}
 .lamp{display:inline-block;width:8px;height:8px;border-radius:50%;background:#35d6a0;margin-right:5px;box-shadow:0 0 0 3px #35d6a022,0 0 12px #35d6a077}
 .lamp.off{background:#ff6475;box-shadow:0 0 0 3px #ff647522,0 0 12px #ff647577}
 .lamp.warn{background:#f3bd55;box-shadow:0 0 0 3px #f3bd5522,0 0 12px #f3bd5577}
@@ -216,6 +218,7 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
     <span><i id="lampServer" class="lamp"></i><span id="txtServer">SERVER RUNNING</span></span>
     <span><i id="lampMqtt" class="lamp warn"></i><span id="txtMqtt">MQTT 확인 중</span></span>
     <span><i id="lampSensor" class="lamp warn"></i><span id="txtSensor">센서 대기</span></span>
+    <span class="top-latency" title="통신 지연 및 누적 로그">지연 <b id="kpiLatency">-</b>ms · <span id="kpiTotalLogs">누적 0건 · 오류 0건</span></span>
     <span id="topClock">-</span>
     <b>OPERATOR</b>
   </div>
@@ -317,16 +320,9 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
               <span class="sub" id="kpiDssSub">특이 배수 이상 징후 없음</span>
             </div>
             <div class="stat">
-              <label>통신 지연 / 누적 로그</label>
-              <strong id="kpiLatency">-</strong><em>ms</em>
-              <span class="sub" id="kpiTotalLogs">누적 0건 · 오류 0건</span>
-            </div>
-            <div class="stat span2">
-              <div>
-                <label>시스템 운전 상태</label>
-                <span class="sub" id="kpiRssi">Wi-Fi RSSI: - dBm</span>
-              </div>
+              <label>시스템 운전 상태</label>
               <div id="kpiSysStatus" class="statusbox">● 정상 운전 중</div>
+              <span class="sub" id="kpiRssi">Wi-Fi RSSI: - dBm</span>
             </div>
           </div>
 
