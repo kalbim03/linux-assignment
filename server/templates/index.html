@@ -78,20 +78,12 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
 .statusbox.warn{background:#45351c;border-color:#8e6a2d;color:#f3c66c}
 .statusbox.bad{background:#48232c;border-color:#91404c;color:#ff8793}
 
-.overview-hero{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(350px,1fr);gap:13px;margin-bottom:13px;align-items:stretch}
-.overview-left-stack{display:flex;flex-direction:column;gap:12px;min-width:0}
-.overview-right-stack{display:flex;flex-direction:column;gap:12px;min-width:0}
-.summary-right{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:0}
-.summary-right .stat{min-height:76px;padding:10px 12px}
-.summary-right .stat.span2{grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;min-height:58px;padding:10px 14px}
-.summary-right .stat.span2 label{margin-bottom:0}
-.summary-right .stat.span2 .sub{margin-top:0}
-.overview-left-stack .box{flex:1;display:flex;flex-direction:column}
-.overview-left-stack .inner{flex:1;display:flex;flex-direction:column}
-.overview-left-stack .mini-live-chart{flex:1;min-height:175px;height:185px}
-.overview-right-stack .ai-card-box{flex:1;display:flex;flex-direction:column}
-.overview-right-stack .ai-card-box .inner{flex:1;display:flex;flex-direction:column}
-.overview-right-stack .ai-card-box .mini-live-chart{flex:1;min-height:165px;height:175px}
+.summary-4col{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:13px}
+.overview-dual-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-bottom:13px;align-items:stretch}
+.overview-dual-grid .box{display:flex;flex-direction:column}
+.overview-dual-grid .inner{flex:1;display:flex;flex-direction:column}
+.overview-dual-grid .mini-live-chart{flex:1;min-height:220px;height:230px}
+@media(max-width:1080px){.summary-4col{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-dual-grid{grid-template-columns:1fr}}
 .upper{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:13px;margin-bottom:13px;align-items:stretch}
 .analytics-3col{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-bottom:13px;align-items:stretch}
 .mini-live-chart{height:200px}
@@ -287,56 +279,44 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
         <span id="lastUpdated">최종 수신 : -</span>
       </div>
 
-      <div class="overview-hero">
-        <!-- 좌측: ESP32 #1 & #2 실시간 수위 그래프 동시 표시 -->
-        <div class="overview-left-stack">
-          <div class="box">
-            <div class="boxtitle"><span><span class="live-tag">LIVE #1</span>노드 01 실시간 수위</span><small id="cardNode1Meta">esp32-drain-01</small></div>
-            <div class="inner">
-              <div id="cardNode1Metrics" class="featured-level-metrics">대기 중...</div>
-              <div id="cardNode1Chart" class="mini-live-chart"></div>
-            </div>
-          </div>
-          <div class="box">
-            <div class="boxtitle"><span><span class="live-tag">LIVE #2</span>노드 02 실시간 수위</span><small id="cardNode2Meta">esp32-drain-02</small></div>
-            <div class="inner">
-              <div id="cardNode2Metrics" class="featured-level-metrics">대기 중...</div>
-              <div id="cardNode2Chart" class="mini-live-chart"></div>
-            </div>
+      <!-- 상단 핵심 KPI 4종 -->
+      <div class="summary-4col">
+        <div class="stat">
+          <label>현재 실측 수위 (LIVE)</label>
+          <strong id="kpiDepth">-</strong><em>cm</em>
+          <span class="sub" id="kpiRate">변화 속도: - cm/min</span>
+        </div>
+        <div class="stat">
+          <label>AI 이상 점수 (Isolation Forest)</label>
+          <strong id="kpiAiScore">-</strong><em>/ 100</em>
+          <span class="sub" id="kpiAiComp">AI 탐지 0건 / 임계값 0건</span>
+        </div>
+        <div class="stat">
+          <label>배수로 점검 필요성 (DSS)</label>
+          <div id="kpiDssBadge" class="statusbox">정상 운영</div>
+          <span class="sub" id="kpiDssSub">특이 배수 이상 징후 없음</span>
+        </div>
+        <div class="stat">
+          <label>시스템 운전 상태</label>
+          <div id="kpiSysStatus" class="statusbox">● 정상 운전 중</div>
+          <span class="sub" id="kpiRssi">Wi-Fi RSSI: - dBm</span>
+        </div>
+      </div>
+
+      <!-- 중단: ESP32 #1 & #2 실시간 수위 + AI 이상 평가 통합 그래프 (2열 나란히) -->
+      <div class="overview-dual-grid">
+        <div class="box">
+          <div class="boxtitle"><span><span class="live-tag">LIVE #1</span>노드 01 수위 · AI 이상 평가</span><small id="cardNode1Meta">esp32-drain-01 · AI 기준 65점</small></div>
+          <div class="inner">
+            <div id="cardNode1Metrics" class="featured-level-metrics">대기 중...</div>
+            <div id="cardNode1Chart" class="mini-live-chart"></div>
           </div>
         </div>
-
-        <!-- 우측: 상단 핵심 KPI 5종 + AI 이상 평가 -->
-        <div class="overview-right-stack">
-          <div class="summary-right">
-            <div class="stat">
-              <label>현재 실측 수위 (LIVE)</label>
-              <strong id="kpiDepth">-</strong><em>cm</em>
-              <span class="sub" id="kpiRate">변화 속도: - cm/min</span>
-            </div>
-            <div class="stat">
-              <label>AI 이상 점수 (Isolation Forest)</label>
-              <strong id="kpiAiScore">-</strong><em>/ 100</em>
-              <span class="sub" id="kpiAiComp">AI 탐지 0건 / 임계값 0건</span>
-            </div>
-            <div class="stat">
-              <label>배수로 점검 필요성 (DSS)</label>
-              <div id="kpiDssBadge" class="statusbox">정상 운영</div>
-              <span class="sub" id="kpiDssSub">특이 배수 이상 징후 없음</span>
-            </div>
-            <div class="stat">
-              <label>시스템 운전 상태</label>
-              <div id="kpiSysStatus" class="statusbox">● 정상 운전 중</div>
-              <span class="sub" id="kpiRssi">Wi-Fi RSSI: - dBm</span>
-            </div>
-          </div>
-
-          <div class="box ai-card-box">
-            <div class="boxtitle"><span>AI 이상 평가 (Isolation Forest)</span><small id="cardAiMeta">기준 65점</small></div>
-            <div class="inner">
-              <div id="cardAiMetrics" class="featured-level-metrics">대기 중...</div>
-              <div id="cardAiChart" class="mini-live-chart"></div>
-            </div>
+        <div class="box">
+          <div class="boxtitle"><span><span class="live-tag">LIVE #2</span>노드 02 수위 · AI 이상 평가</span><small id="cardNode2Meta">esp32-drain-02 · AI 기준 65점</small></div>
+          <div class="inner">
+            <div id="cardNode2Metrics" class="featured-level-metrics">대기 중...</div>
+            <div id="cardNode2Chart" class="mini-live-chart"></div>
           </div>
         </div>
       </div>

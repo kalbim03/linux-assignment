@@ -243,10 +243,10 @@ function updateLiveMapMarkers() {
     });
 }
 
-// ===== 4. SVG 차트 렌더링 (수위 + AI 이상 점수) =====
-function buildDualSvgChart(logs, warnCm, critCm, W, H) {
+// ===== 4. SVG 차트 렌더링 (수위 + AI 이상 점수 통합 이중축) =====
+function buildDualSvgChart(logs, warnCm, critCm, W, H, depthColor = "#48c8ee") {
   const valid = logs.length ? logs : [{ measured_at: "-", water_depth_cm: 0, ai_anomaly_score: 0 }];
-  const L = 44, R = 42, T = 18, B = 28;
+  const L = 44, R = 46, T = 22, B = 28;
   const pw = W - L - R, ph = H - T - B;
   const maxDepth = Math.max(20, critCm + 5);
   const x = (i) => L + (valid.length <= 1 ? pw / 2 : (i / (valid.length - 1)) * pw);
@@ -261,13 +261,14 @@ function buildDualSvgChart(logs, warnCm, critCm, W, H) {
     })
     .join("");
 
-  const aiAxis = [0, 50, 100]
-    .map((v) => `<text x="${W - R + 6}" y="${yA(v) + 3}" text-anchor="start" fill="#c97a86" font-size="9">${v}</text>`)
+  const aiAxis = [0, 65, 100]
+    .map((v) => `<text x="${W - R + 6}" y="${yA(v) + 3}" text-anchor="start" fill="${v === 65 ? "#ff6475" : "#b89bff"}" font-size="9">${v}점</text>`)
     .join("");
 
   const thLines = `
-    <line x1="${L}" y1="${yD(warnCm)}" x2="${W - R}" y2="${yD(warnCm)}" stroke="#f3bd55" stroke-dasharray="5 5" stroke-width="1.4"/>
-    <line x1="${L}" y1="${yD(critCm)}" x2="${W - R}" y2="${yD(critCm)}" stroke="#ff6475" stroke-dasharray="5 5" stroke-width="1.4"/>
+    <line x1="${L}" y1="${yD(warnCm)}" x2="${W - R}" y2="${yD(warnCm)}" stroke="#f3bd55" stroke-dasharray="5 5" stroke-width="1.2" stroke-opacity="0.75"/>
+    <line x1="${L}" y1="${yD(critCm)}" x2="${W - R}" y2="${yD(critCm)}" stroke="#ff6475" stroke-dasharray="5 5" stroke-width="1.2" stroke-opacity="0.75"/>
+    <line x1="${L}" y1="${yA(65)}" x2="${W - R}" y2="${yA(65)}" stroke="#a78bfa" stroke-dasharray="3 4" stroke-width="1.2" stroke-opacity="0.65"/>
   `;
 
   const depthPts = valid.map((r, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${yD(r.water_depth_cm).toFixed(1)}`).join(" ");
@@ -276,11 +277,19 @@ function buildDualSvgChart(logs, warnCm, critCm, W, H) {
   const firstTime = (valid[0].measured_at || "").slice(11, 19) || "-";
   const lastTime = (last.measured_at || "").slice(11, 19) || "-";
 
+  const legend = `
+    <line x1="${L}" y1="10" x2="${L + 14}" y2="10" stroke="${depthColor}" stroke-width="2.6"/>
+    <text x="${L + 18}" y="13" fill="#b7d7e6" font-size="9.5">수위(cm)</text>
+    <line x1="${L + 72}" y1="10" x2="${L + 86}" y2="10" stroke="#a78bfa" stroke-width="2.2"/>
+    <text x="${L + 90}" y="13" fill="#d0c2ff" font-size="9.5">AI 이상점수(0~100)</text>
+  `;
+
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
-    ${grid}${aiAxis}${thLines}
-    <path d="${aiPts}" fill="none" stroke="#ff6475" stroke-width="1.8" stroke-opacity="0.85" stroke-linejoin="round"/>
-    <path d="${depthPts}" fill="none" stroke="#48c8ee" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-    <circle cx="${x(valid.length - 1)}" cy="${yD(last.water_depth_cm)}" r="4.5" fill="#48c8ee" stroke="#fff" stroke-width="2"/>
+    ${grid}${aiAxis}${thLines}${legend}
+    <path d="${aiPts}" fill="none" stroke="#a78bfa" stroke-width="2.2" stroke-opacity="0.92" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="${depthPts}" fill="none" stroke="${depthColor}" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${x(valid.length - 1)}" cy="${yA(last.ai_anomaly_score)}" r="3.6" fill="#a78bfa" stroke="#fff" stroke-width="1.4"/>
+    <circle cx="${x(valid.length - 1)}" cy="${yD(last.water_depth_cm)}" r="4.5" fill="${depthColor}" stroke="#fff" stroke-width="2"/>
     <text x="${L}" y="${H - 8}" text-anchor="start" fill="#7c9cae" font-size="9">${firstTime}</text>
     <text x="${W - R}" y="${H - 8}" text-anchor="end" fill="#7c9cae" font-size="9">${lastTime}</text>
   </svg>`;
@@ -448,35 +457,32 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   liveNode.crit = device?.critical_depth_cm ?? 15;
   updateLiveMapMarkers();
 
-  // 동시 관제 카드 (좌측: 노드 #1·#2 수위 | 우측: 선택 노드 AI 이상 평가)
+  // 동시 관제 통합 카드 (노드 #1·#2 각각 수위 + AI 이상 점수 이중축 통합 표시)
+  const getV4Badge = (devId) => {
+    const devV4 =
+      v4Data && v4Data.available
+        ? (Array.isArray(v4Data.data) ? v4Data.data.find((x) => x.device_id === devId) : v4Data.data?.[devId]) || null
+        : null;
+    if (!devV4) return "";
+    const cls = devV4.fusion === "ANOMALY" || devV4.fusion === "SENSOR_ERROR" ? "bad" : devV4.fusion === "NORMAL" ? "ok" : "warn";
+    return `<span class="pill ${cls}" title="DB·AI v4 (A/B/C → Fusion)">v4: ${esc(devV4.fusion)}</span>`;
+  };
+
   const n1 = samcheokNodes[0], n2 = samcheokNodes[1];
   const m1 = document.getElementById("cardNode1Metrics");
   if (m1) {
-    m1.innerHTML = `<strong>${n1.cm.toFixed(1)}<small> cm</small></strong><span class="pill ${pillClass(n1.status)}">${n1.status}</span><span>최근 ${logs1.length}건</span>`;
-    document.getElementById("cardNode1Chart").innerHTML = buildSingleAxisSvg(
-      logs1, "water_depth_cm", "#48c8ee", 20, [{ v: n1.warn || 10, c: "#f3bd55" }, { v: n1.crit || 15, c: "#ff6475" }], "cm", 560, 185
+    const aiColor1 = n1.ai >= 65 ? "#ff6475" : "#a78bfa";
+    m1.innerHTML = `<strong>${n1.cm.toFixed(1)}<small> cm</small></strong><span class="pill ${pillClass(n1.status)}">${n1.status}</span><span>AI <b style="color:${aiColor1}">${n1.ai.toFixed(1)}</b>/100</span>${getV4Badge("esp32-drain-01")}<span>최근 ${logs1.length}건</span>`;
+    document.getElementById("cardNode1Chart").innerHTML = buildDualSvgChart(
+      logs1, n1.warn || 10, n1.crit || 15, 560, 225, "#48c8ee"
     );
   }
   const m2 = document.getElementById("cardNode2Metrics");
   if (m2) {
-    m2.innerHTML = `<strong>${n2.cm.toFixed(1)}<small> cm</small></strong><span class="pill ${pillClass(n2.status)}">${n2.status}</span><span>최근 ${logs2.length}건</span>`;
-    document.getElementById("cardNode2Chart").innerHTML = buildSingleAxisSvg(
-      logs2, "water_depth_cm", "#35d6a0", 20, [{ v: n2.warn || 10, c: "#f3bd55" }, { v: n2.crit || 15, c: "#ff6475" }], "cm", 560, 185
-    );
-  }
-  const mAi = document.getElementById("cardAiMetrics");
-  if (mAi) {
-    const devV4 =
-      v4Data && v4Data.available
-        ? (Array.isArray(v4Data.data) ? v4Data.data.find((x) => x.device_id === activeDeviceId) : v4Data.data?.[activeDeviceId]) || null
-        : null;
-    const v4Badge = devV4
-      ? `<span class="pill ${devV4.fusion === "ANOMALY" || devV4.fusion === "SENSOR_ERROR" ? "bad" : devV4.fusion === "NORMAL" ? "ok" : "warn"}" title="DB·AI v4 (A/B/C → Fusion)">v4: ${devV4.fusion} (${devV4.freshness})</span>`
-      : "";
-    document.getElementById("cardAiMeta").textContent = `${activeDeviceId} · 기준 65점`;
-    mAi.innerHTML = `<strong style="color:${aiVal >= 65 ? "#ff6475" : "#a78bfa"}">${aiVal !== null ? aiVal.toFixed(1) : "-"}<small> / 100</small></strong><span class="pill ${pillClass(statusLabel)}">${statusK}</span>${v4Badge}`;
-    document.getElementById("cardAiChart").innerHTML = buildSingleAxisSvg(
-      logs, "ai_anomaly_score", "#a78bfa", 100, [{ v: 65, c: "#ff6475" }], "점", 440, 175
+    const aiColor2 = n2.ai >= 65 ? "#ff6475" : "#a78bfa";
+    m2.innerHTML = `<strong>${n2.cm.toFixed(1)}<small> cm</small></strong><span class="pill ${pillClass(n2.status)}">${n2.status}</span><span>AI <b style="color:${aiColor2}">${n2.ai.toFixed(1)}</b>/100</span>${getV4Badge("esp32-drain-02")}<span>최근 ${logs2.length}건</span>`;
+    document.getElementById("cardNode2Chart").innerHTML = buildDualSvgChart(
+      logs2, n2.warn || 10, n2.crit || 15, 560, 225, "#35d6a0"
     );
   }
 
