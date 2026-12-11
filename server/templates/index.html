@@ -224,12 +224,7 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
 
 <div class="toolbar">
   <div class="toolbar-group">
-    <span style="color:#58d8f7;font-size:10px;font-weight:700;">관제 장치:</span>
-    <select id="deviceSelect" class="tool-select" onchange="switchActiveDevice(this.value)">
-      <option value="esp32-drain-01">배수로 #1 (esp32-drain-01)</option>
-      <option value="esp32-drain-02">배수로 #2 (esp32-drain-02)</option>
-    </select>
-    <span style="color:#7da2b6;font-size:10px;font-weight:700;margin-left:6px;">시연:</span>
+    <span style="color:#58d8f7;font-size:10px;font-weight:700;">시연:</span>
     <select id="simTarget" class="tool-select" title="실시간 시연 및 시나리오 버튼 적용 대상">
       <option value="all" selected>#1 + #2 동시</option>
       <option value="esp32-drain-01">#1만 (drain-01)</option>
