@@ -712,8 +712,8 @@ function weatherText(code) {
 }
 
 function loadSamcheokWeather() {
-  const box = document.getElementById("weatherPanel");
-  if (!box) return;
+  const boxes = [document.getElementById("weatherPanel"), document.getElementById("weatherPanelLevel")].filter(Boolean);
+  if (!boxes.length) return;
   const url =
     "https://api.open-meteo.com/v1/forecast?latitude=37.4499&longitude=129.1652&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,precipitation,weather_code&forecast_days=1&timezone=Asia%2FSeoul";
   fetch(url)
@@ -739,7 +739,7 @@ function loadSamcheokWeather() {
           <span class="rain-amount">${mm.toFixed(1)} mm</span>
         </div>`;
       }).join("");
-      box.innerHTML = `
+      const html = `
         <div class="weather-current">
           <div>
             <span class="weather-place">삼척 현재 날씨 · ${at} 기준</span>
@@ -758,9 +758,11 @@ function loadSamcheokWeather() {
         <div class="rain-forecast-title"><span>시간대별 강수 전망</span><span>강수확률 · 예상량</span></div>
         <div class="rain-forecast">${hours}</div>
       `;
+      boxes.forEach((b) => { b.innerHTML = html; });
     })
     .catch(() => {
-      box.innerHTML = '<div class="weather-error">오프라인 환경이거나 날씨 서버에 연결할 수 없습니다.<br>(센서·AI 감시 기능은 정상 동작 중)</div>';
+      const errHtml = '<div class="weather-error">오프라인 환경이거나 날씨 서버에 연결할 수 없습니다.<br>(센서·AI 감시 기능은 정상 동작 중)</div>';
+      boxes.forEach((b) => { b.innerHTML = errHtml; });
     });
 }
 
