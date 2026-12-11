@@ -912,11 +912,14 @@ async function pollCoralCameraStatus() {
     coralCameraAvailable = Boolean(data && data.available);
     coralDirectUrl = coralCameraAvailable && data.url ? String(data.url).replace(/\/$/, "") : "";
     if (healthEl) {
-      healthEl.textContent = coralCameraAvailable ? `ONLINE (${data.device || "/dev/video1"})` : "OFFLINE";
-      healthEl.className = `pill ${coralCameraAvailable ? "ok" : "bad"}`;
+      const tpuTag = data.tpu_enabled && data.inference_ms != null ? `TPU ${data.inference_ms}ms` : (data.device || "/dev/video1");
+      const debrisTag = data.debris_detected ? " · 이물질!" : "";
+      healthEl.textContent = coralCameraAvailable ? `ONLINE (${tpuTag}${debrisTag})` : "OFFLINE";
+      healthEl.className = `pill ${coralCameraAvailable ? (data.debris_detected ? "bad" : "ok") : "bad"}`;
     }
     if (metaEl && data.url) {
-      metaEl.textContent = `${data.url.replace(/^https?:\/\//, "")} · ${data.device || "/dev/video1"}`;
+      const tpuInfo = data.tpu_enabled && data.inference_ms != null ? `Edge TPU ${data.inference_ms}ms` : "Coral";
+      metaEl.textContent = `${tpuInfo} · ${data.bg_calibrated ? "이물질감지 ON" : "기준 미설정"}`;
     }
   } catch (e) {
     coralCameraAvailable = false;
@@ -959,6 +962,37 @@ function closeCoralCameraModal() {
   if (img && cameraStreamingActive) {
     img.removeAttribute("src");
     cameraStreamingActive = false;
+  }
+}
+
+async function calibrateCoralBg(btn) {
+  const orig = btn ? btn.textContent : "⌖ 빈 배수로 기준";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "설정 중...";
+  }
+  try {
+    const res = await fetch("/api/camera/calibrate_bg", { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error("fail");
+    if (btn) {
+      btn.classList.add("done");
+      btn.textContent = "✓ 기준 저장됨";
+    }
+    pollCoralCameraStatus();
+  } catch (e) {
+    if (btn) {
+      btn.classList.add("err");
+      btn.textContent = "설정 실패";
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      setTimeout(() => {
+        btn.classList.remove("done", "err");
+        btn.textContent = orig;
+      }, 2400);
+    }
   }
 }
 

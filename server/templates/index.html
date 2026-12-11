@@ -507,7 +507,8 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
       <span>📹 배수로 #1 (esp32-drain-01) 현장 실시간 카메라</span>
       <span id="coralCamBadge" class="pill bad">LIVE</span>
       <div class="coral-cam-actions">
-        <small id="coralCamMeta" style="color:#64748b;font-weight:600;">Coral Dev Board · /dev/video1</small>
+        <small id="coralCamMeta" style="color:#64748b;font-weight:600;">Coral Edge TPU · /dev/video1</small>
+        <button type="button" id="coralBgCalBtn" class="zero-btn" title="현재 빈 배수로 화면을 이물질 감지 기준 배경으로 저장" onclick="calibrateCoralBg(this)">⌖ 빈 배수로 기준</button>
         <a id="coralCamSnapBtn" class="zero-btn" href="/api/camera/snapshot" target="_blank" rel="noopener" style="text-decoration:none;">📷 스냅샷</a>
         <button type="button" class="zero-btn" onclick="closeCoralCameraModal()">✕ 닫기</button>
       </div>

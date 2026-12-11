@@ -10,7 +10,7 @@ import socket
 import time
 from urllib.error import URLError
 from urllib.parse import urlparse
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from flask import Flask, Response, jsonify, render_template, request, stream_with_context
 
 from server.ai_model import DrainageAnomalyDetector
@@ -225,6 +225,24 @@ def api_camera_stream():
         mimetype=content_type,
         headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
     )
+
+
+@app.route("/api/camera/calibrate_bg", methods=["POST"])
+def api_camera_calibrate_bg():
+    """Coral 카메라 이물질 감지용 빈 배수로 기준 배경 저장 프록시"""
+    auth_err = _check_api_token()
+    if auth_err is not None:
+        return auth_err
+    base = _resolve_camera_base_url()
+    if not base:
+        return jsonify({"ok": False, "error": "camera_offline"}), 503
+    try:
+        req = Request(f"{base}/calibrate_bg", data=b"{}", method="POST")
+        with urlopen(req, timeout=2.0) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+            return jsonify(payload)
+    except (URLError, TimeoutError, OSError, ValueError):
+        return jsonify({"ok": False, "error": "camera_offline"}), 503
 
 
 @app.route("/api/camera/snapshot")
