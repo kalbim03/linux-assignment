@@ -7,6 +7,7 @@ import logging
 import signal
 import sys
 import time
+from typing import Any, Optional
 import paho.mqtt.client as mqtt
 
 from server.ai_model import DrainageAnomalyDetector
@@ -19,6 +20,78 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s",
 )
 logger = logging.getLogger("mqtt_collector")
+
+ALLOWED_MQTT_STATUS = {"online", "offline"}
+
+
+def handle_mqtt_message(
+    topic: str,
+    raw_payload: bytes,
+    db: Database,
+    processor: DrainageProcessor,
+    retain: bool = False,
+) -> Optional[dict]:
+    """
+    단일 MQTT 메시지 안전 처리 (예외가 발생해도 콜백 밖으로 전파하지 않음).
+    테스트 및 운영 수집기 공용.
+    """
+    try:
+        payload: Any = json.loads(raw_payload.decode("utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError(f"JSON 객체(dict)가 아닌 payload 수신: {type(payload).__name__}")
+
+        if topic == Config.MQTT_TOPIC_CONTROL:
+            enabled = bool(payload.get("enabled", False))
+            set_test_mode(enabled)
+            if enabled:
+                logger.info("[TESTMODE] 활성화됨 - 실제 ESP32 수신을 무시하고 모의 데이터(source=mock)만 처리합니다.")
+            else:
+                logger.info("[TESTMODE] 비활성화됨 - 실제 ESP32 센서 데이터 수신을 재개합니다.")
+            return None
+
+        if is_test_mode_enabled() and payload.get("source") != "mock":
+            logger.info("[TESTMODE] 실제 센서 메시지 무시 [%s] (테스트 모드 ON)", topic)
+            return None
+
+        if topic.endswith("/status"):
+            parts = topic.split("/")
+            topic_dev = parts[2] if len(parts) >= 3 else None
+            device_id = sanitize_device_id(payload.get("device_id") or topic_dev)
+            raw_status = str(payload.get("status") or "offline").strip().lower()
+            status = raw_status if raw_status in ALLOWED_MQTT_STATUS else "offline"
+
+            prev_device = db.get_device(device_id)
+            prev_status = prev_device.get("mqtt_status") if prev_device else None
+            db.update_device_status(device_id, status)
+            logger.info("[STATUS] %s -> %s (retain=%s)", device_id, status, retain)
+
+            # 수집기 재시작 시 retained offline 재수신 또는 이미 offline 상태인 경우 경고 중복 방지
+            if status == "offline" and not retain and prev_status != "offline":
+                db.insert_alert(
+                    device_id=device_id,
+                    log_id=None,
+                    alert_type="MQTT_OFFLINE",
+                    severity="WARNING",
+                    message=f"장치({device_id}) MQTT 통신 연결 끊김 감지 (LWT)",
+                    ai_score=None,
+                    water_depth_cm=None,
+                )
+            return None
+
+        result = processor.process_payload(payload)
+        logger.info(
+            "[DATA] %s #%s | 수위=%scm | AI점수=%s | 상태=%s",
+            result["device_id"],
+            result["seq_no"],
+            result["water_depth_cm"],
+            result["ai_anomaly_score"],
+            result["status_label"],
+        )
+        return result
+    except Exception:
+        preview = raw_payload[:200] if isinstance(raw_payload, (bytes, bytearray)) else str(raw_payload)[:200]
+        logger.exception("MQTT 메시지 처리 실패 [%s]: %r", topic, preview)
+        return None
 
 
 def main() -> None:
@@ -54,55 +127,13 @@ def main() -> None:
         logger.warning("MQTT 연결 끊김 (reason_code=%s). 자동 재연결 대기...", reason_code)
 
     def on_message(c, userdata, msg):
-        topic = msg.topic
-        try:
-            payload = json.loads(msg.payload.decode("utf-8"))
-            if not isinstance(payload, dict):
-                raise ValueError("payload must be a JSON object")
-
-            if topic == Config.MQTT_TOPIC_CONTROL:
-                enabled = bool(payload.get("enabled", False))
-                set_test_mode(enabled)
-                if enabled:
-                    logger.info("[TESTMODE] 활성화됨 - 실제 ESP32 수신을 무시하고 모의 데이터(source=mock)만 처리합니다.")
-                else:
-                    logger.info("[TESTMODE] 비활성화됨 - 실제 ESP32 센서 데이터 수신을 재개합니다.")
-                return
-
-            if is_test_mode_enabled() and payload.get("source") != "mock":
-                logger.info("[TESTMODE] 실제 센서 메시지 무시 [%s] (테스트 모드 ON)", topic)
-                return
-
-            if topic.endswith("/status"):
-                parts = topic.split("/")
-                topic_dev = parts[2] if len(parts) > 2 else "esp32-drain-01"
-                device_id = sanitize_device_id(payload.get("device_id") or topic_dev)
-                status = "online" if str(payload.get("status") or "").lower() == "online" else "offline"
-                db.update_device_status(device_id, status)
-                logger.info("[STATUS] %s -> %s (retain=%s)", device_id, status, bool(msg.retain))
-                if status == "offline" and not msg.retain and not db.has_recent_alert(device_id, "MQTT_OFFLINE", 15.0):
-                    db.insert_alert(
-                        device_id=device_id,
-                        log_id=None,
-                        alert_type="MQTT_OFFLINE",
-                        severity="WARNING",
-                        message=f"장치({device_id}) MQTT 통신 연결 끊김 감지 (LWT)",
-                        ai_score=None,
-                        water_depth_cm=None,
-                    )
-                return
-
-            result = processor.process_payload(payload)
-            logger.info(
-                "[DATA] %s #%s | 수위=%scm | AI점수=%s | 상태=%s",
-                result["device_id"],
-                result["seq_no"],
-                result["water_depth_cm"],
-                result["ai_anomaly_score"],
-                result["status_label"],
-            )
-        except Exception:
-            logger.exception("MQTT 메시지 처리 실패 [%s]: %r", topic, msg.payload[:200])
+        handle_mqtt_message(
+            topic=msg.topic,
+            raw_payload=msg.payload,
+            db=db,
+            processor=processor,
+            retain=bool(getattr(msg, "retain", False)),
+        )
 
     client.on_connect = on_connect
     client.on_disconnect = on_disconnect

@@ -6,12 +6,14 @@ from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import tempfile
+import time
 import unittest
 
 from server.ai_model import DrainageAnomalyDetector
 from server.app import app
 from server.config import Config, is_test_mode_enabled, set_test_mode
 from server.db import Database
+from server.mqtt_collector import handle_mqtt_message
 from server.processor import DrainageProcessor
 
 
@@ -187,6 +189,110 @@ class TestDrainageCore(unittest.TestCase):
         )
         alerts = self.db.get_alerts(device_id="esp32-drain-02", limit=10)
         self.assertEqual(len(alerts), 1)
+
+    def test_mqtt_handle_non_dict_and_bad_json_does_not_crash(self):
+        """H2: JSON 배열/숫자/깨진 바이트 수신 시 예외 전파 없이 안전 무시"""
+        for bad in (b"[1, 2, 3]", b"12345", b"{broken json", b'{"device_id":"<script>"}'):
+            res = handle_mqtt_message(
+                "samcheok/drainage/esp32-drain-01/data",
+                bad,
+                self.db,
+                self.processor,
+            )
+            self.assertIsNone(res)
+
+    def test_mqtt_retained_offline_does_not_duplicate_alert(self):
+        """M5: 수집기 재시작 시 retained offline 재수신으로 MQTT_OFFLINE 경고 중복 금지"""
+        self.db.update_device_status("esp32-drain-01", "online")
+        payload = json.dumps({"device_id": "esp32-drain-01", "status": "offline"}).encode("utf-8")
+        # 1) retained=True 메시지는 상태만 갱신하고 경고 미생성
+        handle_mqtt_message("samcheok/drainage/esp32-drain-01/status", payload, self.db, self.processor, retain=True)
+        self.assertEqual(len(self.db.get_alerts(device_id="esp32-drain-01")), 0)
+
+        # 2) online -> offline 실제 전환 시 1건만 생성, 연속 offline에는 중복 미생성
+        self.db.update_device_status("esp32-drain-01", "online")
+        handle_mqtt_message("samcheok/drainage/esp32-drain-01/status", payload, self.db, self.processor, retain=False)
+        handle_mqtt_message("samcheok/drainage/esp32-drain-01/status", payload, self.db, self.processor, retain=False)
+        alerts = self.db.get_alerts(device_id="esp32-drain-01")
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(alerts[0]["alert_type"], "MQTT_OFFLINE")
+
+    def test_api_token_protects_write_endpoints(self):
+        """H3: API_TOKEN 설정 시 X-API-Token 없는 POST 요청은 401 차단"""
+        orig_token = Config.API_TOKEN
+        try:
+            Config.API_TOKEN = "secret-demo-token"
+            client = app.test_client()
+            r_unauth = client.post("/api/simulate", json={"scenario": "normal"})
+            self.assertEqual(r_unauth.status_code, 401)
+            r_ack_unauth = client.post("/api/alerts/1/ack")
+            self.assertEqual(r_ack_unauth.status_code, 401)
+            r_auth = client.post(
+                "/api/alerts/99999/ack",
+                headers={"X-API-Token": "secret-demo-token"},
+            )
+            self.assertEqual(r_auth.status_code, 200)
+        finally:
+            Config.API_TOKEN = orig_token
+
+    def test_latency_ms_uses_measured_ts_ms(self):
+        """M6: measured_ts_ms 전달 시 초 단위 오차 없이 밀리초 단위 지연시간 계산"""
+        ts_ms = int(time.time() * 1000) - 250
+        rec = self.processor.process_payload(
+            {
+                "device_id": "esp32-drain-01",
+                "seq_no": 401,
+                "measured_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "measured_ts_ms": ts_ms,
+                "sensor_status": "ok",
+                "water_depth_cm": 3.0,
+            }
+        )
+        self.assertGreaterEqual(rec["latency_ms"], 150)
+        self.assertLess(rec["latency_ms"], 2000)
+
+    def test_single_second_sensor_spike_does_not_trigger_ai_anomaly(self):
+        """단발성 1초 센서 스파이크(예: 2.0 -> 5.5 -> 2.0)에는 EMA 스무딩으로 AI 오탐 억제"""
+        base_dt = datetime(2026, 12, 11, 16, 0, 0)
+        # 정상 3회 누적
+        for idx, depth in enumerate((2.0, 2.1, 2.0)):
+            self.processor.process_payload(
+                {
+                    "device_id": "esp32-drain-01",
+                    "seq_no": 500 + idx,
+                    "measured_at": (base_dt + timedelta(seconds=idx)).strftime("%Y-%m-%d %H:%M:%S"),
+                    "sensor_status": "ok",
+                    "water_depth_cm": depth,
+                }
+            )
+        # 1초 단발성 스파이크 (+3.5cm 튀었다가 바로 복귀)
+        spike_rec = self.processor.process_payload(
+            {
+                "device_id": "esp32-drain-01",
+                "seq_no": 503,
+                "measured_at": (base_dt + timedelta(seconds=3)).strftime("%Y-%m-%d %H:%M:%S"),
+                "sensor_status": "ok",
+                "water_depth_cm": 5.5,
+            }
+        )
+        self.assertEqual(spike_rec["ai_is_anomaly"], 0)
+        self.assertLess(spike_rec["ai_anomaly_score"], 65.0)
+
+        # 반면 지속되는 실제 급상승(3초 연속 급증)은 확실히 AI 이상 탐지
+        sustained = None
+        for offset, depth in ((4, 9.5), (5, 13.8), (6, 17.5)):
+            sustained = self.processor.process_payload(
+                {
+                    "device_id": "esp32-drain-01",
+                    "seq_no": 500 + offset,
+                    "measured_at": (base_dt + timedelta(seconds=offset)).strftime("%Y-%m-%d %H:%M:%S"),
+                    "sensor_status": "ok",
+                    "water_depth_cm": depth,
+                }
+            )
+        assert sustained is not None
+        self.assertEqual(sustained["ai_is_anomaly"], 1)
+        self.assertGreaterEqual(sustained["ai_anomaly_score"], 65.0)
 
 
 if __name__ == "__main__":

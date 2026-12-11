@@ -18,32 +18,42 @@ P3L 기반 Linux OS(Ubuntu) IoT·AI 통합 시스템 프로젝트 소프트웨�
 ## 1. 디렉터리 구조
 
 ```text
-samcheok-drainage-dss/
+linux-assignment/
+├── PROJECT_REPORT.md                    # 조원용 동작 원리·제작 과정·발표 가이드
 ├── db/
 │   └── schema.sql                       # MariaDB 테이블 및 인덱스 스키마
 ├── deploy/
 │   ├── dss-sim                          # 리눅스 CLI 모의 테스트 래퍼 (/usr/local/bin/dss-sim)
 │   ├── setup_ubuntu.sh                  # Raspberry Pi Ubuntu 원클릭 환경 구축 스크립트
+│   ├── verify_ubuntu.sh                 # Ubuntu 배포 및 재부팅 복구 자동 검증 스크립트
 │   ├── mosquitto/drainage.conf          # Mosquitto 브로커 설정
 │   └── systemd/
 │       ├── drainage-collector.service   # MQTT 수집기 자동 실행/복구 유닛
-│       └── drainage-web.service         # Flask 웹 서버(Gunicorn) 자동 실행/복구 유닛
+│       ├── drainage-web.service         # Flask 웹 서버(Gunicorn) 자동 실행/복구 유닛
+│       └── drainage-dbai-v4.service     # DB·AI v4 Fusion 분석 API 유닛 (127.0.0.1:8088)
+├── docs/                                # 아키텍처, ERD, 평가보고서, 현장 배포 체크리스트
+├── drainage-dbai-v4/                    # 조원 DB·AI v4 Fusion 분석 모듈
 ├── esp32/
 │   └── drainage_sensor/
-│       └── drainage_sensor.ino          # HC-SR04P(3.3V Trig/Echo) + 중앙값 필터 + MQTT LWT 펌웨어
+│       ├── drainage_sensor.ino          # HC-SR04P(3.3V) + 중앙값 필터 + mDNS + MQTT LWT 펌웨어
+│       └── secrets.example.h            # Wi-Fi/브로커 설정 템플릿 (secrets.h로 복사 사용)
 ├── scripts/
 │   ├── evaluate_ai.py                   # Isolation Forest vs 단순 임계값 정량 평가
 │   ├── mock_test.py                     # 리눅스 단발성 CLI 모의 테스트 도구 (MQTT / Direct)
-│   └── simulate_esp32.py                # 가상 ESP32 시뮬레이터 (direct / mqtt 모드)
+│   ├── simulate_esp32.py                # 가상 ESP32 시뮬레이터 (direct / mqtt 모드)
+│   ├── train_from_db.py                 # 실측 DB 정상 데이터 기반 AI 재학습
+│   └── verify_mqtt_stats.py             # MQTT 수신률 및 지연시간 검증
 ├── server/
-│   ├── config.py                        # 환경변수(.env) 로드
-│   ├── db.py                            # MariaDB / SQLite 공용 DB 레이어
+│   ├── config.py                        # 환경변수(.env) 로드 및 테스트 모드 TTL 관리
+│   ├── db.py                            # MariaDB / SQLite 공용 DB 레이어 (세션 재사용)
 │   ├── ai_model.py                      # 5종 특징 추출 + Isolation Forest 모델
-│   ├── processor.py                     # 데이터 검증, AI 추론, DSS 점검 판정, 경고 생성
-│   ├── mqtt_collector.py                # Paho-MQTT 구독 데몬
-│   ├── app.py                           # Flask REST API 및 웹 서버
-│   ├── templates/index.html             # 관리자 웹 대시보드 UI
-│   └── static/                          # style.css, dashboard.js (Chart.js)
+│   ├── processor.py                     # 입력 검증, AI 추론, DSS 점검 판정, DB 쿨다운 경고
+│   ├── mqtt_collector.py                # Paho-MQTT 구독 데몬 (예외 격리, LWT 중복 방지)
+│   ├── app.py                           # Flask REST API, v4 프록시 및 웹 서버
+│   ├── templates/                       # index.html (HYDRA UI), classic.html (구 UI)
+│   └── static/                          # hydra_live.js, dashboard.js, style.css, vendor/
+├── tests/
+│   └── test_core.py                     # 핵심 로직·보안·안정성 단위 테스트
 ├── .env.example
 └── requirements.txt
 ```
@@ -81,7 +91,7 @@ python -m server.app
    ```bash
    sudo bash deploy/setup_ubuntu.sh
    ```
-2. `.env` 파일의 MariaDB 비밀번호와 `esp32/drainage_sensor/drainage_sensor.ino`의 Wi-Fi SSID/비밀번호 및 Raspberry Pi IP(`MQTT_BROKER`)를 환경에 맞게 수정합니다.
+2. `.env` 파일의 MariaDB 비밀번호와 `esp32/drainage_sensor/secrets.example.h`를 `secrets.h`로 복사해 Wi-Fi SSID/비밀번호 및 Raspberry Pi 호스트명(`ledpi`)을 환경에 맞게 입력합니다. (`secrets.h`는 `.gitignore`로 보호됩니다.)
 3. 재부팅 후 자동 복구 검증:
    ```bash
    sudo reboot

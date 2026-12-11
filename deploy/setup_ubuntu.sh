@@ -18,6 +18,8 @@ DB_USER="${DSS_DB_USER:-dss_user}"
 DB_PASSWORD="${DSS_DB_PASSWORD:-$(openssl rand -hex 12)}"
 MQTT_USER="${DSS_MQTT_USER:-}"
 MQTT_PASSWORD="${DSS_MQTT_PASSWORD:-}"
+UFW_SUBNET="${DSS_UFW_SUBNET:-}"
+FORCE_OVERWRITE_ENV="${FORCE_OVERWRITE_ENV:-0}"
 
 echo "[1/7] 시스템 패키지 업데이트, 시간대(KST) 및 필수 패키지 설치..."
 timedatectl set-timezone Asia/Seoul || true
@@ -33,21 +35,33 @@ apt-get install -y \
 echo "[2/7] UFW 방화벽 및 mDNS(ledpi.local) 설정 (SSH 22, MQTT 1883, Flask Web 5000, mDNS 5353)..."
 systemctl enable --now avahi-daemon || true
 ufw allow 22/tcp
-ufw allow 1883/tcp
-ufw allow 5000/tcp
+if [ -n "${UFW_SUBNET}" ]; then
+    echo "  -> LAN 대역 제한 적용 (${UFW_SUBNET})"
+    ufw allow from "${UFW_SUBNET}" to any port 1883 proto tcp
+    ufw allow from "${UFW_SUBNET}" to any port 5000 proto tcp
+else
+    ufw allow 1883/tcp
+    ufw allow 5000/tcp
+fi
 ufw allow 5353/udp
 ufw --force enable
 
 echo "[3/7] Mosquitto 브로커 설정 적용..."
 cp "${PROJECT_DIR}/deploy/mosquitto/drainage.conf" /etc/mosquitto/conf.d/drainage.conf
 if [ -n "${MQTT_USER}" ] && [ -n "${MQTT_PASSWORD}" ]; then
-    echo "  -> Mosquitto 사용자 인증 활성화 (${MQTT_USER})"
+    echo "  -> Mosquitto 사용자 인증 및 ACL 활성화 (${MQTT_USER})"
     mosquitto_passwd -b -c /etc/mosquitto/passwd "${MQTT_USER}" "${MQTT_PASSWORD}"
     chmod 640 /etc/mosquitto/passwd
     chown root:mosquitto /etc/mosquitto/passwd
-    sed -i 's/^allow_anonymous true/allow_anonymous false\npassword_file \/etc\/mosquitto\/passwd/' /etc/mosquitto/conf.d/drainage.conf
+    cat <<ACL > /etc/mosquitto/acl
+user ${MQTT_USER}
+topic readwrite samcheok/drainage/#
+ACL
+    chmod 640 /etc/mosquitto/acl
+    chown root:mosquitto /etc/mosquitto/acl
+    sed -i 's|^allow_anonymous true|allow_anonymous false\npassword_file /etc/mosquitto/passwd\nacl_file /etc/mosquitto/acl|' /etc/mosquitto/conf.d/drainage.conf
 else
-    echo "  -> LAN 폐쇄망 실습 모드(익명 접속 허용). 인증 필요 시 DSS_MQTT_USER/PASSWORD 지정."
+    echo "  -> LAN 폐쇄망 실습 모드(익명 접속 허용). 보안 강화 시 DSS_MQTT_USER/PASSWORD 및 DSS_UFW_SUBNET 지정."
 fi
 systemctl enable mosquitto
 systemctl restart mosquitto
@@ -68,19 +82,24 @@ FLUSH PRIVILEGES;
 SQL
 
 echo "[5/7] Python 가상환경 구성 및 .env 보안 설정..."
-rm -rf "${PROJECT_DIR}/.venv"
-sudo -u "${APP_USER}" python3 -m venv --system-site-packages "${PROJECT_DIR}/.venv"
+if [ ! -x "${PROJECT_DIR}/.venv/bin/python" ]; then
+    sudo -u "${APP_USER}" python3 -m venv --system-site-packages "${PROJECT_DIR}/.venv"
+fi
 sudo -u "${APP_USER}" "${PROJECT_DIR}/.venv/bin/pip" install --upgrade pip
 sudo -u "${APP_USER}" "${PROJECT_DIR}/.venv/bin/pip" install -r "${PROJECT_DIR}/requirements.txt"
 
-cp "${PROJECT_DIR}/.env.example" "${PROJECT_DIR}/.env"
-sed -i "s|^DB_BACKEND=.*|DB_BACKEND=mariadb|" "${PROJECT_DIR}/.env"
-sed -i "s|^DB_USER=.*|DB_USER=${DB_USER}|" "${PROJECT_DIR}/.env"
-sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=${DB_PASSWORD}|" "${PROJECT_DIR}/.env"
-sed -i "s|^MQTT_USERNAME=.*|MQTT_USERNAME=${MQTT_USER}|" "${PROJECT_DIR}/.env"
-sed -i "s|^MQTT_PASSWORD=.*|MQTT_PASSWORD=${MQTT_PASSWORD}|" "${PROJECT_DIR}/.env"
-chown "${APP_USER}:${APP_USER}" "${PROJECT_DIR}/.env"
-chmod 600 "${PROJECT_DIR}/.env"
+if [ ! -f "${PROJECT_DIR}/.env" ] || [ "${FORCE_OVERWRITE_ENV}" = "1" ]; then
+    cp "${PROJECT_DIR}/.env.example" "${PROJECT_DIR}/.env"
+    sed -i "s|^DB_BACKEND=.*|DB_BACKEND=mariadb|" "${PROJECT_DIR}/.env"
+    sed -i "s|^DB_USER=.*|DB_USER=${DB_USER}|" "${PROJECT_DIR}/.env"
+    sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=${DB_PASSWORD}|" "${PROJECT_DIR}/.env"
+    sed -i "s|^MQTT_USERNAME=.*|MQTT_USERNAME=${MQTT_USER}|" "${PROJECT_DIR}/.env"
+    sed -i "s|^MQTT_PASSWORD=.*|MQTT_PASSWORD=${MQTT_PASSWORD}|" "${PROJECT_DIR}/.env"
+    chown "${APP_USER}:${APP_USER}" "${PROJECT_DIR}/.env"
+    chmod 600 "${PROJECT_DIR}/.env"
+else
+    echo "  -> 기존 .env 파일이 존재하여 수동 설정을 보존합니다. (재생성: FORCE_OVERWRITE_ENV=1)"
+fi
 
 echo "[6/7] systemd 서비스 등록 (재부팅 시 자동 실행 및 장애 복구)..."
 for svc in drainage-collector.service drainage-web.service; do
@@ -90,9 +109,20 @@ for svc in drainage-collector.service drainage-web.service; do
         "${PROJECT_DIR}/deploy/systemd/${svc}" > "/etc/systemd/system/${svc}"
 done
 
+if [ -f "${PROJECT_DIR}/deploy/systemd/drainage-dbai-v4.service" ]; then
+    sed \
+        -e "s|__APP_USER__|${APP_USER}|g" \
+        -e "s|__PROJECT_DIR__|${PROJECT_DIR}|g" \
+        "${PROJECT_DIR}/deploy/systemd/drainage-dbai-v4.service" > "/etc/systemd/system/drainage-dbai-v4.service"
+fi
+
 systemctl daemon-reload
 systemctl enable drainage-collector.service drainage-web.service
 systemctl restart drainage-collector.service drainage-web.service
+if [ -x "${PROJECT_DIR}/drainage-dbai-v4/.venv-v4/bin/python" ]; then
+    systemctl enable drainage-dbai-v4.service
+    systemctl restart drainage-dbai-v4.service
+fi
 
 chmod +x "${PROJECT_DIR}/deploy/dss-sim"
 ln -sf "${PROJECT_DIR}/deploy/dss-sim" /usr/local/bin/dss-sim

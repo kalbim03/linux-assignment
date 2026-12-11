@@ -175,6 +175,7 @@ class DrainageProcessor:
         cur_dt = datetime.strptime(measured_at_str, "%Y-%m-%d %H:%M:%S")
         recent_depths = []
         prev_valid_dt: Optional[datetime] = None
+        prev_valid_ai_score: Optional[float] = None
         for r in reversed(recent_logs):
             if r.get("sensor_status") != "ok" or r.get("water_depth_cm") is None:
                 break
@@ -184,6 +185,8 @@ class DrainageProcessor:
                     break
                 if prev_valid_dt is None:
                     prev_valid_dt = r_dt
+                    if r.get("ai_anomaly_score") is not None:
+                        prev_valid_ai_score = float(r["ai_anomaly_score"])
             except Exception:
                 pass
             recent_depths.append(float(r["water_depth_cm"]))
@@ -197,7 +200,16 @@ class DrainageProcessor:
             interval_sec = 5.0
 
         features = extract_features(water_depth, recent_depths, interval_sec=interval_sec)
-        ai_score, ai_is_anomaly = self.detector.predict(features)
+        raw_ai_score, _ = self.detector.predict(features)
+
+        # AI 이상 점수 EMA 스무딩(alpha=0.40):
+        # 단발성 1초 초음파 스파이크에 AI 점수가 즉각 요동치는 현상을 억제하고,
+        # 2초 이상 지속되는 실제 배수 이상 패턴만 안정적으로 탐지
+        if prev_valid_ai_score is not None:
+            ai_score = round(0.40 * raw_ai_score + 0.60 * prev_valid_ai_score, 2)
+        else:
+            ai_score = raw_ai_score
+        ai_is_anomaly = ai_score >= 65.0
 
         warning_depth = float(device.get("warning_depth_cm", 10.0))
         critical_depth = float(device.get("critical_depth_cm", 15.0))

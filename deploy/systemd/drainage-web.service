@@ -11,6 +11,7 @@ Environment="PYTHONPATH=__PROJECT_DIR__"
 ExecStart=__PROJECT_DIR__/.venv/bin/gunicorn --workers 2 --bind 0.0.0.0:5000 server.app:app
 Restart=always
 RestartSec=5
+NoNewPrivileges=true
 StandardOutput=journal
 StandardError=journal
 
