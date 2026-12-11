@@ -423,31 +423,37 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   liveNode.crit = device?.critical_depth_cm ?? 22;
   updateLiveMapMarkers();
 
-  // 대표 실시간 차트 (OVERVIEW)
+  // 대표 실시간 차트 (OVERVIEW — 존재할 때만 렌더링)
   const dotCls = liveNode.status === "위험" ? "node-status-danger" : liveNode.status === "주의" ? "node-status-warn" : "node-status-normal";
-  document.getElementById("overviewFeaturedMetrics").innerHTML = `
-    <strong>${depthVal !== null ? depthVal.toFixed(2) : "-"} <small>cm</small></strong>
-    <span class="node-status-dot ${dotCls}"></span>
-    <span>${activeDeviceId} · ${statusK}</span>
-    <span>AI 점수: <b style="color:${aiVal >= 65 ? "#ff6475" : "#5ce0b2"}">${aiVal !== null ? aiVal.toFixed(1) : "-"}</b></span>
-    <span>센서 거리: ${latest?.distance_cm ?? "-"} cm</span>
-  `;
-  document.getElementById("overviewFeaturedChart").innerHTML = buildDualSvgChart(logs, liveNode.warn, liveNode.crit, 620, 228);
+  const featM = document.getElementById("overviewFeaturedMetrics");
+  const featC = document.getElementById("overviewFeaturedChart");
+  if (featM) {
+    featM.innerHTML = `
+      <strong>${depthVal !== null ? depthVal.toFixed(2) : "-"} <small>cm</small></strong>
+      <span class="node-status-dot ${dotCls}"></span>
+      <span>${activeDeviceId} · ${statusK}</span>
+      <span>AI 점수: <b style="color:${aiVal >= 65 ? "#ff6475" : "#5ce0b2"}">${aiVal !== null ? aiVal.toFixed(1) : "-"}</b></span>
+      <span>센서 거리: ${latest?.distance_cm ?? "-"} cm</span>
+    `;
+  }
+  if (featC) {
+    featC.innerHTML = buildDualSvgChart(logs, liveNode.warn, liveNode.crit, 620, 228);
+  }
 
-  // 3열 동시 관제 카드 (노드 #1 수위 | 노드 #2 수위 | 선택 노드 AI 이상 평가)
+  // 동시 관제 카드 (좌측: 노드 #1·#2 수위 | 우측: 선택 노드 AI 이상 평가)
   const n1 = samcheokNodes[0], n2 = samcheokNodes[1];
   const m1 = document.getElementById("cardNode1Metrics");
   if (m1) {
     m1.innerHTML = `<strong>${n1.cm.toFixed(1)}<small> cm</small></strong><span class="pill ${pillClass(n1.status)}">${n1.status}</span><span>최근 ${logs1.length}건</span>`;
     document.getElementById("cardNode1Chart").innerHTML = buildSingleAxisSvg(
-      logs1, "water_depth_cm", "#48c8ee", 30, [{ v: 15, c: "#f3bd55" }, { v: 22, c: "#ff6475" }], "cm", 360, 195
+      logs1, "water_depth_cm", "#48c8ee", 30, [{ v: 15, c: "#f3bd55" }, { v: 22, c: "#ff6475" }], "cm", 560, 185
     );
   }
   const m2 = document.getElementById("cardNode2Metrics");
   if (m2) {
     m2.innerHTML = `<strong>${n2.cm.toFixed(1)}<small> cm</small></strong><span class="pill ${pillClass(n2.status)}">${n2.status}</span><span>최근 ${logs2.length}건</span>`;
     document.getElementById("cardNode2Chart").innerHTML = buildSingleAxisSvg(
-      logs2, "water_depth_cm", "#35d6a0", 30, [{ v: 15, c: "#f3bd55" }, { v: 22, c: "#ff6475" }], "cm", 360, 195
+      logs2, "water_depth_cm", "#35d6a0", 30, [{ v: 15, c: "#f3bd55" }, { v: 22, c: "#ff6475" }], "cm", 560, 185
     );
   }
   const mAi = document.getElementById("cardAiMetrics");
@@ -462,7 +468,7 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
     document.getElementById("cardAiMeta").textContent = `${activeDeviceId} · 기준 65점`;
     mAi.innerHTML = `<strong style="color:${aiVal >= 65 ? "#ff6475" : "#a78bfa"}">${aiVal !== null ? aiVal.toFixed(1) : "-"}<small> / 100</small></strong><span class="pill ${pillClass(statusLabel)}">${statusK}</span>${v4Badge}`;
     document.getElementById("cardAiChart").innerHTML = buildSingleAxisSvg(
-      logs, "ai_anomaly_score", "#a78bfa", 100, [{ v: 65, c: "#ff6475" }], "점", 360, 195
+      logs, "ai_anomaly_score", "#a78bfa", 100, [{ v: 65, c: "#ff6475" }], "점", 440, 175
     );
   }
 
