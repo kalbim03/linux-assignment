@@ -258,7 +258,33 @@ html,body,button,input,select,textarea{font-family:"Malgun Gothic","맑은 고�
 .level-weather-box .weather-panel{min-height:230px}
 @media(max-width:1150px){#overview .overview-analytics{grid-template-columns:repeat(2,minmax(0,1fr))}#overview .ai-evaluation-box{grid-column:1/-1}}
 @media(max-width:700px){.live-chart{height:260px}.live-chart-metrics{gap:7px;flex-wrap:wrap}.live-chart-metrics>strong{font-size:22px}.live-chart-metrics>#liveDepthTime,#liveAiAverage{margin-left:auto}}
-</style><style>.combined-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.combined-lists>.box{min-width:0}@media(max-width:900px){.combined-lists{grid-template-columns:1fr}}</style></head>
+</style><style>.combined-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.combined-lists>.box{min-width:0}@media(max-width:900px){.combined-lists{grid-template-columns:1fr}}</style><style>
+#level .level-summary{margin:0 0 11px}
+#level .level-layout-rebalanced{grid-template-columns:minmax(0,2fr) minmax(340px,1fr);gap:12px;align-items:stretch}
+#level .level-node-box{display:flex;flex-direction:column;min-width:0}
+#level .level-node-box>.inner{display:flex;flex:1;min-height:0}
+#level .level-node-grid{display:grid;flex:1;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:9px;align-content:stretch}
+#level .level-node-card{min-height:78px;align-content:center;padding:10px}
+#level .level-side-stack{display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;min-width:0}
+#level .level-side-stack>.box{min-width:0;margin:0}
+#level .level-weather-box .weather-panel{min-height:190px}
+#level .level-weather-box .weather-current{grid-template-columns:.75fr 1.25fr;gap:8px;padding:5px 4px 8px}
+#level .level-weather-box .weather-symbol{font-size:25px;margin:2px 0}
+#level .level-weather-box .weather-temp{font-size:30px}
+#level .level-weather-box .weather-current-meta{gap:4px;margin-top:5px}
+#level .level-weather-box .weather-metric{padding:5px}
+#level .level-weather-box .weather-metric small{font-size:8px;margin-bottom:2px}
+#level .level-weather-box .weather-metric strong{font-size:10px}
+#level .level-weather-box .rain-forecast-title{margin:6px 1px 5px;font-size:9px}
+#level .level-weather-box .rain-forecast{gap:3px}
+#level .level-weather-box .rain-hour{padding:4px 2px}
+#level .level-weather-box .rain-hour .rain-percent{margin:3px 0 2px;font-size:9px}
+#level .level-weather-box .rain-bar-track{height:17px}
+#level .level-detail-chart{height:340px}
+@media(max-width:1100px){#level .level-layout-rebalanced{grid-template-columns:minmax(0,1.7fr) minmax(310px,1fr)}}
+@media(max-width:850px){#level .level-layout-rebalanced{grid-template-columns:1fr}#level .level-side-stack{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto;align-items:start}}
+@media(max-width:650px){#level .level-side-stack{grid-template-columns:1fr}#level .level-node-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto}#level .level-node-card{min-height:70px;padding:8px}#level .level-detail-chart{height:280px}}
+</style></head>
 <body>
 <canvas id="hydra-motion" aria-hidden="true"></canvas>
 <header class="top">
@@ -291,9 +317,13 @@ html,body,button,input,select,textarea{font-family:"Malgun Gothic","맑은 고�
 </section>
 <section id="level" class="page level-scenic-background">
  <div class="screenhead"><strong>수위 추이</strong><span>전체 지점 비교 · 지점을 선택해 상세 확인</span></div>
- <div class="box weather-box level-weather-box"><div class="boxtitle">삼척 날씨 · 강수 전망 <small>삼척시</small></div><div class="inner"><div id="weatherPanel" class="weather-panel"><div class="weather-loading">날씨 정보를 불러오는 중…</div></div><div class="weather-credit"><a href="https://open-meteo.com/" target="_blank" rel="noopener">날씨 예보 Open-Meteo</a> · CC BY 4.0</div></div></div><div class="level-summary" id="levelSummary"></div><div class="level-dashboard">
-  <div class="box"><div class="boxtitle">지점별 추이 <small>12개 지점</small></div><div class="inner"><div id="levelNodeGrid" class="level-node-grid"></div></div></div>
-  <div class="box"><div class="boxtitle"><span id="detailChartTitle">지점 상세 추이</span><div class="range-tabs"><button class="range-tab active" data-range="1">1시간</button><button class="range-tab" data-range="6">6시간</button><button class="range-tab" data-range="24">24시간</button></div></div><div class="inner"><div id="detailNodeHeadline" class="detail-node-headline"></div><div id="levelDetailChart" class="level-detail-chart"></div><div class="detail-legend"><span><i class="legend-current"></i>수위</span><span><i class="legend-warn"></i>주의 기준 60cm</span><span><i class="legend-danger"></i>위험 기준 70cm</span></div></div></div>
+ <div class="level-summary" id="levelSummary"></div>
+ <div class="level-dashboard level-layout-rebalanced">
+  <div class="box level-node-box"><div class="boxtitle">지점별 추이 <small>12개 지점</small></div><div class="inner"><div id="levelNodeGrid" class="level-node-grid"></div></div></div>
+  <div class="level-side-stack">
+   <div class="box weather-box level-weather-box"><div class="boxtitle">삼척 날씨 · 강수 전망 <small>삼척시</small></div><div class="inner"><div id="weatherPanel" class="weather-panel"><div class="weather-loading">날씨 정보를 불러오는 중…</div></div><div class="weather-credit"><a href="https://open-meteo.com/" target="_blank" rel="noopener">날씨 예보 Open-Meteo</a> · CC BY 4.0</div></div></div>
+   <div class="box level-detail-box"><div class="boxtitle"><span id="detailChartTitle">지점 상세 추이</span><div class="range-tabs"><button class="range-tab active" data-range="1">1시간</button><button class="range-tab" data-range="6">6시간</button><button class="range-tab" data-range="24">24시간</button></div></div><div class="inner"><div id="detailNodeHeadline" class="detail-node-headline"></div><div id="levelDetailChart" class="level-detail-chart"></div><div class="detail-legend"><span><i class="legend-current"></i>수위</span><span><i class="legend-warn"></i>주의 기준 60cm</span><span><i class="legend-danger"></i>위험 기준 70cm</span></div></div></div>
+  </div>
  </div>
 </section>
 <section id="alarm" class="page">
