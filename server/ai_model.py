@@ -36,28 +36,34 @@ def extract_features(current_depth: float, recent_depths: List[float], interval_
     # 1~2초 주기 초음파 센서 미세 노이즈가 분당 속도로 60배 증폭되는 현상 완화:
     # 기존 절벽식(0.75cm 기준 급점프) 대신 소프트 데드밴드 + 단기 추세 블렌딩 적용
     if interval_sec <= 2.0:
-        deadband = 0.65
+        deadband = 1.2
         if abs(delta_depth) <= deadband:
             effective_delta = 0.0
         else:
             effective_delta = float(np.sign(delta_depth) * (abs(delta_depth) - deadband))
-        # 최근 3샘플 이상 있으면 단발 1초 스파이크를 억제하기 위해 구간 추세와 평균
+        # 최근 3샘플 이상 있으면 단발 1초 수면 반사 스파이크를 억제하기 위해 구간 추세와 블렌딩
         if len(recent_depths) >= 2:
             trend_delta = (current_depth - recent_depths[-2]) / 2.0
             if abs(trend_delta) <= deadband:
                 trend_delta = 0.0
-            effective_delta = 0.5 * effective_delta + 0.5 * trend_delta
+            effective_delta = 0.4 * effective_delta + 0.6 * trend_delta
     else:
         effective_delta = delta_depth
 
     rate_cm_per_min = (effective_delta / max(interval_sec, 1.0)) * 60.0
     rolling_mean = float(np.mean(window))
     rolling_std = float(np.std(window))
+    # 저수위(5cm 미만)에서 물 표면 초음파 미세 반사(±1cm)가 std/deviation을 부풀려 AI 점수가 널뛰는 현상 완화
+    if interval_sec <= 2.0 and rolling_mean < 5.0 and rolling_std < 0.85:
+        rolling_std = round(rolling_std * 0.25, 3)
 
     # 정상 배수 패턴 대비 편차:
     # 수위가 일정 수준(>= 6cm) 이상인데 하강하지 않고 정체되거나 급변할수록 편차가 커짐
-    expected_next = max(1.0, prev_depth * 0.96) if prev_depth >= 6.0 else prev_depth
-    drainage_deviation = abs(current_depth - expected_next)
+    if prev_depth >= 6.0:
+        expected_next = max(1.0, prev_depth * 0.96)
+        drainage_deviation = abs(current_depth - expected_next)
+    else:
+        drainage_deviation = abs(effective_delta)
 
     return {
         "delta_depth_cm": round(delta_depth, 3),
