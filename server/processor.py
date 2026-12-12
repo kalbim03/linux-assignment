@@ -247,8 +247,9 @@ class DrainageProcessor:
         features = extract_features(filtered_depth, filtered_recent, interval_sec=interval_sec)
         raw_ai_score, _ = self.detector.predict(features)
 
-        if not skip_spike_filter and prev_valid_ai_score is not None:
-            ai_score = round(0.40 * raw_ai_score + 0.60 * prev_valid_ai_score, 2)
+        if prev_valid_ai_score is not None:
+            alpha = 0.45 if skip_spike_filter else 0.40
+            ai_score = round(alpha * raw_ai_score + (1.0 - alpha) * prev_valid_ai_score, 2)
         else:
             ai_score = raw_ai_score
         ai_is_anomaly = ai_score >= 65.0
