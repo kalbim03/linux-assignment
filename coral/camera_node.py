@@ -42,6 +42,12 @@ except Exception:
 DEFAULT_MODEL_PATH = "/usr/share/edgetpudemo/mobilenet_ssd_v1_coco_quant_postprocess_edgetpu.tflite"
 DEFAULT_LABELS_PATH = "/usr/share/edgetpudemo/coco_labels.txt"
 
+# 흰색 플라스틱 배수로 모형 자체를 가전/변기/싱크대로 오탐하는 배경 구조물 라벨 제외
+IGNORED_BG_LABELS = {
+    "sink", "toilet", "refrigerator", "oven", "microwave",
+    "bathtub", "bed", "couch", "dining table", "chair", "tv", "laptop", "bench",
+}
+
 
 class EdgeTpuVisionEngine:
     """Coral Edge TPU 객체 탐지 + 기준 배경 대비 이물질(DEBRIS) 감지기"""
@@ -115,25 +121,30 @@ class EdgeTpuVisionEngine:
                 self.interpreter.invoke()
                 objs = coral_detect.get_objects(self.interpreter, self.threshold, scale)
                 inference_ms = round((time.monotonic() - t0) * 1000.0, 1)
-                for obj in objs[:8]:
-                    label = self.labels.get(obj.id, "obj-{}".format(obj.id))
+                for obj in objs[:10]:
+                    label = str(self.labels.get(obj.id, "obj-{}".format(obj.id))).strip().lower()
+                    if label in IGNORED_BG_LABELS:
+                        continue
                     bbox = obj.bbox
+                    x0 = max(0, int(bbox.xmin))
+                    y0 = max(0, int(bbox.ymin))
+                    x1 = min(w - 1, int(bbox.xmax))
+                    y1 = min(h - 1, int(bbox.ymax))
+                    area_ratio = ((x1 - x0) * (y1 - y0)) / float(max(1, w * h))
+                    # 화면 55% 이상을 덮는 거대 박스(모형 통 자체)는 이물질이 아니므로 제외
+                    if area_ratio > 0.55:
+                        continue
                     detections.append(
                         {
-                            "label": str(label),
+                            "label": label,
                             "score": round(float(obj.score), 2),
-                            "bbox": [
-                                max(0, int(bbox.xmin)),
-                                max(0, int(bbox.ymin)),
-                                min(w - 1, int(bbox.xmax)),
-                                min(h - 1, int(bbox.ymax)),
-                            ],
+                            "bbox": [x0, y0, x1, y1],
                         }
                     )
             except Exception as exc:
                 self.tpu_error = str(exc)
 
-        # 2. 기준 배경 대비 소형 이물질(DEBRIS) 감지 (160x120 그레이스케일 차분)
+        # 2. 기준 배경 대비 소형 이물질(DEBRIS) 감지 (160x120 그레이스케일 차분 + 노이즈 완화)
         small_gray = np.asarray(img.resize((160, 120), Image.BILINEAR).convert("L"), dtype=np.float32)
         debris_detected = False
         debris_ratio_pct = 0.0
@@ -146,22 +157,27 @@ class EdgeTpuVisionEngine:
             ref = self._ref_gray
 
         if ref is not None:
-            diff = np.abs(small_gray - ref) > 28.0
-            # 가장자리 8% 노이즈 제외
-            margin_y, margin_x = 10, 12
-            roi = diff[margin_y : 120 - margin_y, margin_x : 160 - margin_x]
+            raw_diff = np.abs(small_gray - ref)
+            # 3x3 박스 스무딩으로 단발 픽셀 노이즈 제거 후 감도 향상 (임계 22, 최소 면적 0.5%)
+            smooth = (
+                raw_diff[:-2, :-2] + raw_diff[:-2, 1:-1] + raw_diff[:-2, 2:]
+                + raw_diff[1:-1, :-2] + raw_diff[1:-1, 1:-1] + raw_diff[1:-1, 2:]
+                + raw_diff[2:, :-2] + raw_diff[2:, 1:-1] + raw_diff[2:, 2:]
+            ) / 9.0
+            margin_y, margin_x = 8, 10
+            roi = smooth[margin_y : 118 - margin_y, margin_x : 158 - margin_x] > 22.0
             debris_ratio_pct = round(float(roi.mean() * 100.0), 1)
-            if 1.2 <= debris_ratio_pct <= 75.0:
+            if 0.5 <= debris_ratio_pct <= 70.0:
                 ys, xs = np.where(roi)
-                if ys.size > 0:
+                if ys.size >= 8:
                     debris_detected = True
                     sx = w / 160.0
                     sy = h / 120.0
                     debris_bbox = [
-                        int((xs.min() + margin_x) * sx),
-                        int((ys.min() + margin_y) * sy),
-                        int((xs.max() + margin_x) * sx),
-                        int((ys.max() + margin_y) * sy),
+                        max(0, int((xs.min() + margin_x + 1) * sx) - 6),
+                        max(26, int((ys.min() + margin_y + 1) * sy) - 6),
+                        min(w - 1, int((xs.max() + margin_x + 1) * sx) + 6),
+                        min(h - 1, int((ys.max() + margin_y + 1) * sy) + 6),
                     ]
 
         # 3. 바운딩 박스 + 상단 Edge TPU HUD 오버레이
