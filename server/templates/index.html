@@ -153,8 +153,13 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
 .detail-legend .legend-warn{border-color:#d97706;border-top-style:dashed}
 .detail-legend .legend-danger{border-color:#dc2626;border-top-style:dashed}
 
-/* Lower 3 Panels */
-.lower{display:grid;grid-template-columns:1.2fr 1.1fr .85fr;gap:13px}
+/* Lower 4 Panels */
+.lower{display:grid;grid-template-columns:1fr 1fr 1fr .82fr;gap:11px}
+.vision-live-strip{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:7px 9px;background:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:10px;color:#475569}
+.vision-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:99px;font-size:10px;font-weight:700;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a}
+.vision-chip.debris{background:#fef2f2;border-color:#fca5a5;color:#b91c1c}
+.vision-chip.person{background:#fffbeb;border-color:#fcd34d;color:#b45309}
+@media(max-width:1320px){.lower{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .table{width:100%;border-collapse:collapse;background:#ffffff;color:#1e293b;font-size:11px}
 .table th{background:#e2e8f0;color:#334155;border:1px solid #cbd5e1;padding:8px 7px;text-align:left;font-size:10px}
 .table td{background:#ffffff;color:#1e293b;border:1px solid #e2e8f0;padding:8px 7px}
@@ -382,6 +387,21 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
           <div class="boxtitle">최근 경보 발생 내역 <small id="alertCountBadge">실시간 DB</small></div>
           <div class="inner" id="overviewAlarmsBody" style="padding:0;max-height:260px;overflow-y:auto">
             <div class="alarm"><small>발생한 경고가 없습니다.</small></div>
+          </div>
+        </div>
+
+        <div class="box">
+          <div class="boxtitle">Coral AI 객체 감지 <small id="visionSummaryBadge">Edge TPU · DB 0건</small></div>
+          <div class="inner" style="padding:0;max-height:260px;overflow-y:auto">
+            <div id="visionLiveStrip" class="vision-live-strip">
+              <span>현재 화면:</span><span style="color:#94a3b8">감지 대기 중</span>
+            </div>
+            <table class="table">
+              <thead><tr><th>물체</th><th>분류</th><th>신뢰도</th><th>시각</th></tr></thead>
+              <tbody id="visionEventsBody">
+                <tr><td colspan="4" style="color:#64748b;text-align:center;">감지된 객체 DB 기록이 없습니다.</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
 

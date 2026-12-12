@@ -71,6 +71,22 @@ CREATE TABLE IF NOT EXISTS alert_history (
     INDEX idx_alerts_created (created_at DESC)
 ) ENGINE=InnoDB;
 
+-- 4. Coral Edge TPU 카메라 객체 인식 이력 테이블
+CREATE TABLE IF NOT EXISTS vision_events (
+    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+    device_id       VARCHAR(64) NOT NULL DEFAULT 'esp32-drain-01',
+    detected_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    label           VARCHAR(64) NOT NULL COMMENT '인식된 물체 라벨 (예: bottle, cup, person)',
+    category        VARCHAR(32) NOT NULL DEFAULT 'OBJECT' COMMENT 'DEBRIS(이물질) / PERSON(접근자) / OBJECT(일반)',
+    confidence      FLOAT NOT NULL COMMENT '신뢰도 (0.0 ~ 1.0)',
+    object_count    INT NOT NULL DEFAULT 1 COMMENT '동일 프레임 내 탐지 객체 수',
+    bbox_json       TEXT NULL COMMENT '바운딩 박스 좌표 [xmin, ymin, xmax, ymax]',
+    inference_ms    FLOAT NULL COMMENT 'Edge TPU 추론 소요 시간(ms)',
+    data_source     VARCHAR(16) NOT NULL DEFAULT 'coral_tpu' COMMENT 'coral_tpu / mock',
+    INDEX idx_vision_device_time (device_id, detected_at DESC),
+    INDEX idx_vision_category (category, detected_at DESC)
+) ENGINE=InnoDB;
+
 -- 초기 기본 장치 등록 (#1, #2)
 INSERT INTO devices (device_id, location_name, sensor_height_cm, warning_depth_cm, critical_depth_cm, mqtt_status)
 VALUES

@@ -1033,10 +1033,71 @@ function updateCoralCameraPanel(n1, n2) {
   }
 }
 
+function visionCatBadge(cat) {
+  const c = String(cat || "OBJECT").toUpperCase();
+  if (c === "DEBRIS") return '<span class="pill bad">이물질</span>';
+  if (c === "PERSON") return '<span class="pill warn">접근자</span>';
+  return '<span class="pill ok">사물</span>';
+}
+
+async function pollVisionEvents() {
+  const bodyEl = document.getElementById("visionEventsBody");
+  const badgeEl = document.getElementById("visionSummaryBadge");
+  const liveEl = document.getElementById("visionLiveStrip");
+  if (!bodyEl) return;
+  try {
+    const res = await fetch(`/api/vision/events?device_id=${encodeURIComponent(activeDeviceId)}&limit=12`);
+    const data = await res.json();
+    const sum = data.summary || {};
+    const events = data.events || [];
+    const liveObjs = data.live_objects || [];
+
+    if (badgeEl) {
+      const msTxt = data.inference_ms != null ? `${data.inference_ms}ms · ` : "";
+      badgeEl.textContent = `${msTxt}DB ${sum.total_events || 0}건 (이물질 ${sum.debris_events || 0})`;
+    }
+    if (liveEl) {
+      if (liveObjs.length) {
+        const chips = liveObjs
+          .slice(0, 4)
+          .map((o) => {
+            const cls = o.category === "DEBRIS" ? "debris" : o.category === "PERSON" ? "person" : "";
+            return `<span class="vision-chip ${cls}">${esc(o.label)} ${Math.round((o.score || 0) * 100)}%</span>`;
+          })
+          .join("");
+        liveEl.innerHTML = `<span>현재:</span>${chips}`;
+      } else {
+        liveEl.innerHTML = '<span>현재:</span><span style="color:#94a3b8">감지된 물체 없음</span>';
+      }
+    }
+    if (!events.length) {
+      bodyEl.innerHTML = '<tr><td colspan="4" style="color:#64748b;text-align:center;">감지된 객체 DB 기록이 없습니다.</td></tr>';
+    } else {
+      bodyEl.innerHTML = events
+        .slice(0, 10)
+        .map((ev) => {
+          const pct = Math.round(Number(ev.confidence || 0) * 100);
+          const tm = String(ev.detected_at || "").slice(11, 19) || "-";
+          return `<tr>
+            <td><b>${esc(ev.label)}</b></td>
+            <td>${visionCatBadge(ev.category)}</td>
+            <td>${pct}%</td>
+            <td style="color:#64748b">${esc(tm)}</td>
+          </tr>`;
+        })
+        .join("");
+    }
+  } catch (e) {
+    // ignore transient poll error
+  }
+}
+
 // 초기 실행
 loadSamcheokWeather();
 setInterval(loadSamcheokWeather, 30 * 60 * 1000);
 pollCoralCameraStatus();
 setInterval(pollCoralCameraStatus, 8000);
+pollVisionEvents();
+setInterval(pollVisionEvents, 2000);
 fetchDashboard();
 setInterval(fetchDashboard, 500);

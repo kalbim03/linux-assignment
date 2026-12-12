@@ -24,6 +24,7 @@ class Config:
     MQTT_PASSWORD = os.getenv("MQTT_PASSWORD", "")
     MQTT_TOPIC_DATA = os.getenv("MQTT_TOPIC_DATA", "samcheok/drainage/+/data")
     MQTT_TOPIC_STATUS = os.getenv("MQTT_TOPIC_STATUS", "samcheok/drainage/+/status")
+    MQTT_TOPIC_VISION = os.getenv("MQTT_TOPIC_VISION", "samcheok/drainage/+/vision")
     MQTT_TOPIC_CONTROL = os.getenv("MQTT_TOPIC_CONTROL", "samcheok/drainage/_control/testmode")
 
     MODEL_PATH = str(BASE_DIR / os.getenv("MODEL_PATH", "models/isolation_forest.joblib"))

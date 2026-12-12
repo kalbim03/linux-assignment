@@ -75,6 +75,22 @@ CREATE TABLE IF NOT EXISTS alert_history (
     FOREIGN KEY (log_id) REFERENCES water_level_logs(id)
 );
 
+CREATE TABLE IF NOT EXISTS vision_events (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id       TEXT NOT NULL DEFAULT 'esp32-drain-01',
+    detected_at     TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    label           TEXT NOT NULL,
+    category        TEXT NOT NULL DEFAULT 'OBJECT',
+    confidence      REAL NOT NULL,
+    object_count    INTEGER NOT NULL DEFAULT 1,
+    bbox_json       TEXT NULL,
+    inference_ms    REAL NULL,
+    data_source     TEXT NOT NULL DEFAULT 'coral_tpu'
+);
+
+CREATE INDEX IF NOT EXISTS idx_vision_device_time
+    ON vision_events (device_id, detected_at DESC);
+
 INSERT OR IGNORE INTO devices (
     device_id, location_name, sensor_height_cm, warning_depth_cm, critical_depth_cm, mqtt_status
 ) VALUES (
@@ -91,11 +107,13 @@ class Database:
             Path(Config.SQLITE_PATH).parent.mkdir(parents=True, exist_ok=True)
             self._init_sqlite()
             self._ensure_data_source_columns()
+            self._ensure_vision_table()
         elif self.backend == "mariadb":
             if pymysql is None:
                 raise RuntimeError("PyMySQL이 설치되어 있지 않습니다. requirements.txt를 설치하세요.")
             try:
                 self._ensure_data_source_columns()
+                self._ensure_vision_table()
             except Exception:
                 pass
         else:
@@ -123,6 +141,47 @@ class Database:
                             cur.execute(f"ALTER TABLE {table} ADD COLUMN data_source VARCHAR(16) NOT NULL DEFAULT 'live'")
                 except Exception:
                     pass
+            conn.commit()
+
+    def _ensure_vision_table(self) -> None:
+        """기존 운영 DB에 vision_events 테이블이 없으면 안전하게 자동 생성"""
+        with self._connect() as conn:
+            cur = conn.cursor()
+            if self.backend == "sqlite":
+                cur.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS vision_events (
+                        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                        device_id       TEXT NOT NULL DEFAULT 'esp32-drain-01',
+                        detected_at     TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+                        label           TEXT NOT NULL,
+                        category        TEXT NOT NULL DEFAULT 'OBJECT',
+                        confidence      REAL NOT NULL,
+                        object_count    INTEGER NOT NULL DEFAULT 1,
+                        bbox_json       TEXT NULL,
+                        inference_ms    REAL NULL,
+                        data_source     TEXT NOT NULL DEFAULT 'coral_tpu'
+                    )
+                    """
+                )
+            else:
+                cur.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS vision_events (
+                        id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+                        device_id       VARCHAR(64) NOT NULL DEFAULT 'esp32-drain-01',
+                        detected_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        label           VARCHAR(64) NOT NULL,
+                        category        VARCHAR(32) NOT NULL DEFAULT 'OBJECT',
+                        confidence      FLOAT NOT NULL,
+                        object_count    INT NOT NULL DEFAULT 1,
+                        bbox_json       TEXT NULL,
+                        inference_ms    FLOAT NULL,
+                        data_source     VARCHAR(16) NOT NULL DEFAULT 'coral_tpu',
+                        INDEX idx_vision_device_time (device_id, detected_at DESC)
+                    ) ENGINE=InnoDB
+                    """
+                )
             conn.commit()
 
     def _open_raw_connection(self):
@@ -424,3 +483,82 @@ class Database:
                 deleted_logs = cur.rowcount
             conn.commit()
             return {"deleted_logs": int(deleted_logs), "deleted_alerts": int(deleted_alerts)}
+
+    def insert_vision_event(
+        self,
+        device_id: str,
+        label: str,
+        category: str,
+        confidence: float,
+        object_count: int = 1,
+        bbox_json: Optional[str] = None,
+        inference_ms: Optional[float] = None,
+        data_source: str = "coral_tpu",
+        detected_at: Optional[str] = None,
+    ) -> int:
+        ts = detected_at or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        with self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                self._ph(
+                    "INSERT INTO vision_events "
+                    "(device_id, detected_at, label, category, confidence, object_count, bbox_json, inference_ms, data_source) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                ),
+                (
+                    device_id,
+                    ts,
+                    label[:64],
+                    category[:32],
+                    round(float(confidence), 4),
+                    max(1, int(object_count)),
+                    bbox_json,
+                    round(float(inference_ms), 2) if inference_ms is not None else None,
+                    data_source[:16],
+                ),
+            )
+            conn.commit()
+            return int(cur.lastrowid)
+
+    def get_recent_vision_events(
+        self, device_id: Optional[str] = None, limit: int = 20
+    ) -> List[Dict[str, Any]]:
+        with self._connect() as conn:
+            cur = conn.cursor()
+            if device_id:
+                cur.execute(
+                    self._ph(
+                        "SELECT * FROM vision_events WHERE device_id = %s ORDER BY id DESC LIMIT %s"
+                    ),
+                    (device_id, limit),
+                )
+            else:
+                cur.execute(
+                    self._ph("SELECT * FROM vision_events ORDER BY id DESC LIMIT %s"),
+                    (limit,),
+                )
+            return [self._row_to_dict(r) for r in cur.fetchall()]
+
+    def get_vision_summary(self, device_id: Optional[str] = None) -> Dict[str, Any]:
+        with self._connect() as conn:
+            cur = conn.cursor()
+            where = "WHERE device_id = %s" if device_id else ""
+            params = (device_id,) if device_id else ()
+            cur.execute(
+                self._ph(
+                    f"SELECT "
+                    f"COUNT(*) AS total_events, "
+                    f"SUM(CASE WHEN category = 'DEBRIS' THEN 1 ELSE 0 END) AS debris_events, "
+                    f"SUM(CASE WHEN category = 'PERSON' THEN 1 ELSE 0 END) AS person_events, "
+                    f"AVG(inference_ms) AS avg_inference_ms "
+                    f"FROM vision_events {where}"
+                ),
+                params,
+            )
+            row = self._row_to_dict(cur.fetchone())
+            return {
+                "total_events": int(row.get("total_events") or 0),
+                "debris_events": int(row.get("debris_events") or 0),
+                "person_events": int(row.get("person_events") or 0),
+                "avg_inference_ms": round(float(row.get("avg_inference_ms") or 0.0), 1),
+            }

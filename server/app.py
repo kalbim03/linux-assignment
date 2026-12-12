@@ -7,6 +7,7 @@ import hmac
 import json
 import random
 import socket
+import threading
 import time
 from urllib.error import URLError
 from urllib.parse import urlparse
@@ -261,6 +262,185 @@ def api_camera_snapshot():
         )
     except (URLError, TimeoutError, OSError):
         return jsonify({"error": "camera_offline"}), 503
+
+
+_VISION_LOCK = threading.Lock()
+_VISION_LAST_SAVED: dict[str, float] = {}
+_VISION_LAST_ALERT_TS: float = 0.0
+_VISION_LAST_POLL_TS: float = 0.0
+_VISION_LAST_DETECTIONS: list[dict] = []
+_VISION_LAST_INFER_MS: float | None = None
+_VISION_COOLDOWN_SEC = 4.0
+
+
+def _record_vision_detection(
+    device_id: str,
+    label: str,
+    category: str,
+    confidence: float,
+    object_count: int = 1,
+    bbox=None,
+    inference_ms=None,
+    data_source: str = "coral_tpu",
+    enforce_cooldown: bool = True,
+) -> int | None:
+    """객체 인식 결과를 DB(vision_events)에 저장하고, 수위 이상+이물질 동시 감지 시 복합 경고 기록"""
+    global _VISION_LAST_ALERT_TS
+    now = time.time()
+    key = f"{device_id}:{label}"
+    with _VISION_LOCK:
+        if enforce_cooldown and (now - _VISION_LAST_SAVED.get(key, 0.0)) < _VISION_COOLDOWN_SEC:
+            return None
+        _VISION_LAST_SAVED[key] = now
+
+    bbox_json = json.dumps(bbox) if bbox is not None else None
+    event_id = db.insert_vision_event(
+        device_id=device_id,
+        label=label,
+        category=category,
+        confidence=confidence,
+        object_count=object_count,
+        bbox_json=bbox_json,
+        inference_ms=inference_ms,
+        data_source=data_source,
+    )
+
+    # 멀티모달 융합 경고: 이물질(DEBRIS) 감지 + 현재 수위가 주의/이상 상태일 때 복합 경고 등록
+    if category == "DEBRIS" and (now - _VISION_LAST_ALERT_TS) >= 30.0:
+        recent = db.get_recent_logs(device_id, limit=1)
+        latest = recent[-1] if recent else None
+        if latest and latest.get("status_label") in ("WARNING", "ANOMALY"):
+            _VISION_LAST_ALERT_TS = now
+            db.insert_alert(
+                device_id=device_id,
+                log_id=latest.get("id"),
+                alert_type="DEBRIS_BLOCKAGE",
+                severity="CRITICAL",
+                message=f"Coral AI 이물질({label}, {int(round(confidence * 100))}%) 및 수위 이상 동시 감지 — 배수로 막힘 의심",
+                ai_score=latest.get("ai_anomaly_score"),
+                water_depth_cm=latest.get("water_depth_cm"),
+                data_source=data_source,
+            )
+    return event_id
+
+
+_DEBRIS_LABELS = {
+    "bottle", "cup", "wine glass", "bowl", "backpack", "handbag",
+    "suitcase", "umbrella", "book", "plastic bag", "box", "banana", "apple",
+}
+
+
+def _classify_vision_label(label: str) -> str:
+    low = label.strip().lower()
+    if low == "person":
+        return "PERSON"
+    if low in _DEBRIS_LABELS or "debris" in low:
+        return "DEBRIS"
+    return "OBJECT"
+
+
+def _sync_coral_detections(device_id: str) -> None:
+    """Coral 보드(/health)에서 최신 Edge TPU 객체 탐지 + 이물질 감지 결과를 읽어 DB에 자동 기록"""
+    global _VISION_LAST_POLL_TS, _VISION_LAST_DETECTIONS, _VISION_LAST_INFER_MS
+    now = time.time()
+    if (now - _VISION_LAST_POLL_TS) < 1.0:
+        return
+    _VISION_LAST_POLL_TS = now
+
+    base = _resolve_camera_base_url()
+    if not base:
+        return
+    try:
+        with urlopen(f"{base}/health", timeout=1.2) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except (URLError, TimeoutError, OSError, ValueError):
+        return
+
+    raw_objects = payload.get("detections") or payload.get("objects") or []
+    infer_ms = payload.get("inference_ms")
+    normalized = []
+    for obj in raw_objects[:8]:
+        label = str(obj.get("label") or "").strip()
+        if not label:
+            continue
+        score = float(obj.get("score") or 0.0)
+        cat = str(obj.get("category") or _classify_vision_label(label)).upper()
+        normalized.append({"label": label, "score": score, "category": cat, "bbox": obj.get("bbox")})
+
+    if payload.get("debris_detected"):
+        ratio = float(payload.get("debris_ratio_pct") or 0.0)
+        normalized.append(
+            {
+                "label": f"배수로 이물질 ({ratio:.1f}%)",
+                "score": round(min(0.99, max(0.55, ratio / 25.0)), 2),
+                "category": "DEBRIS",
+                "bbox": None,
+            }
+        )
+
+    _VISION_LAST_DETECTIONS = normalized
+    _VISION_LAST_INFER_MS = infer_ms
+
+    for obj in normalized[:5]:
+        _record_vision_detection(
+            device_id=device_id,
+            label=obj["label"],
+            category=obj["category"],
+            confidence=obj["score"],
+            object_count=len(normalized),
+            bbox=obj.get("bbox"),
+            inference_ms=infer_ms,
+            data_source="coral_tpu",
+            enforce_cooldown=True,
+        )
+
+
+@app.route("/api/vision/events", methods=["GET", "POST"])
+def api_vision_events():
+    """Coral Edge TPU 객체 인식 이력 조회(GET) 및 직접 업로드(POST)"""
+    if request.method == "POST":
+        auth_err = _check_api_token()
+        if auth_err is not None:
+            return auth_err
+        body = request.get_json(silent=True) or {}
+        try:
+            device_id = sanitize_device_id(body.get("device_id"), default=Config.DEFAULT_DEVICE_ID)
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": "invalid_device_id", "message": str(exc)}), 400
+        label = str(body.get("label") or "").strip()
+        if not label:
+            return jsonify({"ok": False, "error": "missing_label", "message": "label 필드가 필요합니다."}), 400
+        category = str(body.get("category") or "OBJECT").upper()
+        confidence = float(body.get("confidence", body.get("score", 0.0)))
+        object_count = int(body.get("object_count", 1))
+        event_id = _record_vision_detection(
+            device_id=device_id,
+            label=label,
+            category=category,
+            confidence=confidence,
+            object_count=object_count,
+            bbox=body.get("bbox"),
+            inference_ms=body.get("inference_ms"),
+            data_source=str(body.get("data_source") or "coral_tpu"),
+            enforce_cooldown=bool(body.get("cooldown", False)),
+        )
+        return jsonify({"ok": True, "id": event_id})
+
+    device_id = request.args.get("device_id", Config.DEFAULT_DEVICE_ID)
+    limit = _parse_limit(request.args.get("limit", "15"), default=15, max_val=100)
+    if request.args.get("sync", "1") != "0":
+        _sync_coral_detections(device_id)
+    events = db.get_recent_vision_events(device_id=device_id, limit=limit)
+    summary = db.get_vision_summary(device_id=device_id)
+    return jsonify(
+        {
+            "device_id": device_id,
+            "live_objects": _VISION_LAST_DETECTIONS,
+            "inference_ms": _VISION_LAST_INFER_MS,
+            "summary": summary,
+            "events": events,
+        }
+    )
 
 
 @app.route("/api/devices/<device_id>/calibrate", methods=["POST"])

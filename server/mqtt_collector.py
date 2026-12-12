@@ -55,6 +55,31 @@ def handle_mqtt_message(
             logger.info("[TESTMODE] 실제 센서 메시지 무시 [%s] (테스트 모드 ON)", topic)
             return None
 
+        if topic.endswith("/vision"):
+            parts = topic.split("/")
+            topic_dev = parts[2] if len(parts) >= 3 else None
+            device_id = sanitize_device_id(payload.get("device_id") or topic_dev)
+            label = str(payload.get("label") or "").strip()
+            if label:
+                db.insert_vision_event(
+                    device_id=device_id,
+                    label=label,
+                    category=str(payload.get("category") or "OBJECT").upper(),
+                    confidence=float(payload.get("confidence", payload.get("score", 0.0))),
+                    object_count=int(payload.get("object_count", 1)),
+                    bbox_json=json.dumps(payload.get("bbox")) if payload.get("bbox") is not None else None,
+                    inference_ms=payload.get("inference_ms"),
+                    data_source=str(payload.get("data_source") or "coral_tpu"),
+                )
+                logger.info(
+                    "[VISION] %s | %s (%s) %.0f%%",
+                    device_id,
+                    label,
+                    payload.get("category", "OBJECT"),
+                    float(payload.get("confidence", payload.get("score", 0.0))) * 100,
+                )
+            return None
+
         if topic.endswith("/status"):
             parts = topic.split("/")
             topic_dev = parts[2] if len(parts) >= 3 else None
@@ -112,6 +137,7 @@ def main() -> None:
                 [
                     (Config.MQTT_TOPIC_DATA, 1),
                     (Config.MQTT_TOPIC_STATUS, 1),
+                    (Config.MQTT_TOPIC_VISION, 1),
                     (Config.MQTT_TOPIC_CONTROL, 1),
                 ]
             )
