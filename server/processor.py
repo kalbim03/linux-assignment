@@ -8,6 +8,7 @@ import time
 from typing import Any, Dict, Optional
 
 from server.ai_model import DrainageAnomalyDetector, extract_features
+from server.camera_capture import capture_alert_snapshot_async
 from server.db import Database
 
 ALLOWED_SENSOR_STATUS = {"ok", "timeout", "out_of_range", "checksum_error"}
@@ -179,7 +180,7 @@ class DrainageProcessor:
             }
             log_id = self.db.insert_log(record)
             if log_id is not None and self._should_emit_alert(device_id, "SENSOR_ERROR", now, severity="CRITICAL"):
-                self.db.insert_alert(
+                alert_id = self.db.insert_alert(
                     device_id=device_id,
                     log_id=log_id,
                     alert_type="SENSOR_ERROR",
@@ -189,6 +190,7 @@ class DrainageProcessor:
                     water_depth_cm=None,
                     data_source=data_source,
                 )
+                capture_alert_snapshot_async(alert_id, device_id)
             record["id"] = log_id
             return record
 
@@ -317,7 +319,7 @@ class DrainageProcessor:
 
         log_id = self.db.insert_log(record)
         if log_id is not None and alert_type and self._should_emit_alert(device_id, alert_type, now, severity=severity):
-            self.db.insert_alert(
+            alert_id = self.db.insert_alert(
                 device_id=device_id,
                 log_id=log_id,
                 alert_type=alert_type,
@@ -327,6 +329,7 @@ class DrainageProcessor:
                 water_depth_cm=round(water_depth, 2),
                 data_source=data_source,
             )
+            capture_alert_snapshot_async(alert_id, device_id)
 
         record["id"] = log_id
         record["alert_reason"] = reason

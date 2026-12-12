@@ -15,6 +15,11 @@ from urllib.request import Request, urlopen
 from flask import Flask, Response, jsonify, render_template, request, stream_with_context
 
 from server.ai_model import DrainageAnomalyDetector
+from server.camera_capture import (
+    get_alert_snapshot_path,
+    list_alert_snapshot_ids,
+    list_recent_captures,
+)
 from server.config import Config, is_test_mode_enabled, set_test_mode
 from server.db import Database
 from server.processor import DrainageProcessor, sanitize_device_id
@@ -105,7 +110,34 @@ def api_alerts():
     device_id = request.args.get("device_id", Config.DEFAULT_DEVICE_ID)
     limit = _parse_limit(request.args.get("limit", "30"), default=30, max_val=200)
     alerts = db.get_alerts(device_id=device_id, limit=limit)
+    snap_ids = list_alert_snapshot_ids()
+    for a in alerts:
+        aid = a.get("id")
+        a["has_snapshot"] = bool(aid in snap_ids)
+        if a["has_snapshot"]:
+            a["snapshot_url"] = f"/api/alerts/{aid}/snapshot"
     return jsonify({"count": len(alerts), "alerts": alerts})
+
+
+@app.route("/api/alerts/<int:alert_id>/snapshot")
+def api_alert_snapshot(alert_id: int):
+    """경고 발생 시 자동 캡처된 Coral 현장 스냅샷 반환"""
+    snap_path = get_alert_snapshot_path(alert_id)
+    if snap_path is None:
+        return jsonify({"error": "snapshot_not_found", "alert_id": alert_id}), 404
+    return Response(
+        snap_path.read_bytes(),
+        mimetype="image/jpeg",
+        headers={"Cache-Control": "public, max-age=300"},
+    )
+
+
+@app.route("/api/captures")
+def api_captures():
+    """최근 자동 캡처된 경고 현장 스냅샷 목록"""
+    limit = _parse_limit(request.args.get("limit", "30"), default=30, max_val=100)
+    items = list_recent_captures(limit=limit)
+    return jsonify({"count": len(items), "captures": items})
 
 
 @app.route("/api/alerts/<int:alert_id>/ack", methods=["POST"])

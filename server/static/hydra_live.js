@@ -596,6 +596,7 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
           </div>
           <div class="alarm-right">
             <time>${(a.created_at || "").slice(11, 19)}</time>
+            ${a.has_snapshot ? `<button type="button" class="zero-btn" style="padding:2px 7px;font-size:10px" onclick="openAlertSnapshotModal(${Number(a.id)}, '${esc(a.alert_type)} · ${esc((a.created_at || "").slice(11, 19))}')">📷 캡처</button>` : ""}
             ${(a.device_id || "esp32-drain-01") === "esp32-drain-01" ? `<button type="button" class="cam-mini-btn" onclick="openCoralCameraModal('${esc(a.alert_type)} · 수위 ${esc(a.water_depth_cm ?? "-")}cm')">📹 캠</button>` : ""}
             ${a.acknowledged ? '<span style="color:#6c8b9c;font-size:10px">확인됨</span>' : `<button class="ack-btn" onclick="ackAlert(${a.id})">확인</button>`}
           </div>
@@ -649,7 +650,7 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
             <td><span class="pill ${pillClass(a.severity)}">${esc(a.severity)}</span></td>
             <td>${esc(a.message)}</td>
             <td>${esc(a.water_depth_cm ?? "-")} cm / ${esc(a.ai_score ?? "-")}</td>
-            <td>${(a.device_id || "esp32-drain-01") === "esp32-drain-01" ? `<button type="button" class="cam-mini-btn" style="margin-right:4px" onclick="openCoralCameraModal('${esc(a.alert_type)} · 수위 ${esc(a.water_depth_cm ?? "-")}cm')">📹 캠</button>` : ""}${a.acknowledged ? "확인됨" : `<button class="ack-btn" onclick="ackAlert(${Number(a.id)})">확인</button>`}</td>
+            <td>${a.has_snapshot ? `<button type="button" class="zero-btn" style="padding:2px 7px;font-size:10px;margin-right:4px" onclick="openAlertSnapshotModal(${Number(a.id)}, '${esc(a.alert_type)} · ${esc((a.created_at || "").slice(11, 19))}')">📷 캡처</button>` : ""}${(a.device_id || "esp32-drain-01") === "esp32-drain-01" ? `<button type="button" class="cam-mini-btn" style="margin-right:4px" onclick="openCoralCameraModal('${esc(a.alert_type)} · 수위 ${esc(a.water_depth_cm ?? "-")}cm')">📹 캠</button>` : ""}${a.acknowledged ? "확인됨" : `<button class="ack-btn" onclick="ackAlert(${Number(a.id)})">확인</button>`}</td>
           </tr>`
         )
         .join("")
@@ -960,13 +961,38 @@ async function pollCoralCameraStatus() {
   }
 }
 
+let cameraModalMode = "live"; // "live" | "snapshot"
+
+function openAlertSnapshotModal(alertId, labelText) {
+  const modal = document.getElementById("coralCamModal");
+  const img = document.getElementById("coralCamImg");
+  const reasonEl = document.getElementById("coralCamReason");
+  const badge = document.getElementById("coralCamBadge");
+  const snapBtn = document.getElementById("coralCamSnapBtn");
+  if (!modal || !img) return;
+  cameraModalMode = "snapshot";
+  cameraStreamingActive = false;
+  modal.classList.add("open");
+  const url = `/api/alerts/${Number(alertId)}/snapshot`;
+  img.src = `${url}?t=${Date.now()}`;
+  if (reasonEl) reasonEl.textContent = `경고 자동 캡처 (#${alertId}) · ${labelText || ""}`;
+  if (badge) {
+    badge.textContent = "📷 자동 캡처 기록";
+    badge.className = "pill warn";
+  }
+  if (snapBtn) snapBtn.href = url;
+}
+
 function openCoralCameraModal(reasonText) {
   const modal = document.getElementById("coralCamModal");
   const img = document.getElementById("coralCamImg");
   const reasonEl = document.getElementById("coralCamReason");
   const badge = document.getElementById("coralCamBadge");
+  const snapBtn = document.getElementById("coralCamSnapBtn");
   if (!modal || !img) return;
+  cameraModalMode = "live";
   modal.classList.add("open");
+  if (snapBtn) snapBtn.href = "/api/camera/snapshot";
   if (reasonEl) {
     reasonEl.textContent = coralCameraAvailable
       ? reasonText || "배수로 1 경고 감지 · 실시간 현장 영상"
@@ -988,10 +1014,11 @@ function closeCoralCameraModal() {
   const modal = document.getElementById("coralCamModal");
   const img = document.getElementById("coralCamImg");
   if (modal) modal.classList.remove("open");
-  if (img && cameraStreamingActive) {
+  if (img) {
     img.removeAttribute("src");
-    cameraStreamingActive = false;
   }
+  cameraStreamingActive = false;
+  cameraModalMode = "live";
 }
 
 async function calibrateCoralBg(btn) {
@@ -1028,7 +1055,7 @@ async function calibrateCoralBg(btn) {
 function updateCoralCameraPanel(n1, n2) {
   const modal = document.getElementById("coralCamModal");
   const reasonEl = document.getElementById("coralCamReason");
-  if (modal && modal.classList.contains("open") && reasonEl && n1) {
+  if (modal && modal.classList.contains("open") && cameraModalMode === "live" && reasonEl && n1) {
     reasonEl.textContent = `배수로 1 ${n1.status} · 수위 ${n1.cm.toFixed(1)}cm · AI ${n1.ai.toFixed(1)}`;
   }
 }

@@ -435,6 +435,41 @@ class TestDrainageCore(unittest.TestCase):
         finally:
             app_mod.db = orig_db
 
+    def test_alert_snapshot_endpoint_and_flag(self):
+        """경고 자동 캡처 스냅샷 저장 시 /api/alerts has_snapshot=True 및 JPEG 반환 확인"""
+        from server import app as app_mod
+        from server import camera_capture
+
+        orig_db = app_mod.db
+        orig_dir = camera_capture.CAPTURE_DIR
+        app_mod.db = self.db
+        camera_capture.CAPTURE_DIR = Path(self.tmpdir.name) / "captures"
+        try:
+            aid = self.db.insert_alert(
+                device_id="esp32-drain-01",
+                log_id=None,
+                alert_type="THRESHOLD",
+                severity="CRITICAL",
+                message="위험 수위 테스트",
+                ai_score=85.0,
+                water_depth_cm=16.0,
+            )
+            camera_capture.CAPTURE_DIR.mkdir(parents=True, exist_ok=True)
+            (camera_capture.CAPTURE_DIR / f"alert_{aid}.jpg").write_bytes(b"\xff\xd8\xff\xe0" + b"0" * 600)
+
+            client = app.test_client()
+            r_list = client.get("/api/alerts?device_id=esp32-drain-01&limit=5")
+            self.assertEqual(r_list.status_code, 200)
+            alerts = r_list.get_json()["alerts"]
+            self.assertTrue(alerts[0]["has_snapshot"])
+
+            r_img = client.get(f"/api/alerts/{aid}/snapshot")
+            self.assertEqual(r_img.status_code, 200)
+            self.assertEqual(r_img.mimetype, "image/jpeg")
+        finally:
+            app_mod.db = orig_db
+            camera_capture.CAPTURE_DIR = orig_dir
+
 
 if __name__ == "__main__":
     unittest.main()
