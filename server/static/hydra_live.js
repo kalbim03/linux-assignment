@@ -436,19 +436,38 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   }
   document.getElementById("kpiAiComp").textContent = `AI 탐지 ${stats?.ai_anomalies || 0}건 / 임계값 ${stats?.threshold_anomalies || 0}건`;
 
-  const updateDssCard = (cardId, badgeId, subId, lat, enableCamClick = false) => {
+  const isDeviceOffline = (devItem) => {
+    if (streamTimer) return false; // 웹 실시간 시연 중에는 시연 상태 유지
+    const d = devItem?.device;
+    if (!d) return true;
+    return d.mqtt_status !== "online";
+  };
+
+  const updateDssCard = (cardId, badgeId, subId, devItem, lat, enableCamClick = false) => {
     const card = document.getElementById(cardId);
     const badge = document.getElementById(badgeId);
     const sub = document.getElementById(subId);
     if (!card || !badge || !sub) return;
+    const offline = isDeviceOffline(devItem);
     const lbl = lat?.status_label || "NORMAL";
-    const isCrit = lbl === "ANOMALY" || lbl === "SENSOR_ERROR" || (lat?.inspection_needed && lbl !== "WARNING");
-    const isWarn = !isCrit && (lbl === "WARNING" || Boolean(lat?.inspection_needed));
+    const isCrit = !offline && (lbl === "ANOMALY" || lbl === "SENSOR_ERROR" || (lat?.inspection_needed && lbl !== "WARNING"));
+    const isWarn = !offline && !isCrit && (lbl === "WARNING" || Boolean(lat?.inspection_needed));
     card.classList.remove("dss-neon-bad", "dss-neon-warn", "dss-clickable");
     badge.className = "dss-full-badge";
     card.onclick = null;
     card.removeAttribute("title");
-    if (isCrit) {
+    if (offline) {
+      card.classList.add("dss-neon-bad");
+      badge.textContent = "⚠ 통신 끊김 (OFFLINE)";
+      sub.textContent = enableCamClick
+        ? "ESP32 전원·Wi-Fi 연결 확인 · 📹 클릭하여 카메라 확인"
+        : "ESP32 전원·Wi-Fi 연결 확인";
+      if (enableCamClick) {
+        card.classList.add("dss-clickable");
+        card.title = "클릭하여 배수로 1 실시간 현장 카메라 열기";
+        card.onclick = () => openCoralCameraModal("배수로 1 통신 끊김 (OFFLINE) · 현장 확인");
+      }
+    } else if (isCrit) {
       card.classList.add("dss-neon-bad");
       badge.textContent = lbl === "SENSOR_ERROR" ? "⚠ 센서 점검 필요" : "⚠ 현장 점검 필요";
       const baseSub = lbl === "SENSOR_ERROR" ? "초음파 센서 연결·전원 점검" : "비정상 수위/배수 패턴 감지";
@@ -479,8 +498,8 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
       sub.textContent = "특이 배수 이상 징후 없음";
     }
   };
-  updateDssCard("kpiDssCard1", "kpiDssBadge1", "kpiDssSub1", dev1Lat, true);
-  updateDssCard("kpiDssCard2", "kpiDssBadge2", "kpiDssSub2", dev2Lat, false);
+  updateDssCard("kpiDssCard1", "kpiDssBadge1", "kpiDssSub1", dev1, dev1Lat, true);
+  updateDssCard("kpiDssCard2", "kpiDssBadge2", "kpiDssSub2", dev2, dev2Lat, false);
 
   document.getElementById("kpiLatency").textContent = stats ? stats.avg_latency_ms : "-";
   document.getElementById("kpiTotalLogs").textContent = `누적 ${stats?.total_logs || 0}건 · 오류 ${stats?.sensor_errors || 0}건`;
@@ -494,7 +513,7 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
     node.cm = lat && lat.water_depth_cm !== null ? Number(lat.water_depth_cm) : 0;
     node.ai = lat && lat.ai_anomaly_score !== null ? Number(lat.ai_anomaly_score) : 0;
     const st = lat ? statusKor(lat.status_label) : "대기";
-    node.status = st === "센서오류" ? "위험" : st;
+    node.status = isDeviceOffline(item) ? "오프라인" : (st === "센서오류" ? "위험" : st);
     node.warn = dev.warning_depth_cm ?? 10;
     node.crit = dev.critical_depth_cm ?? 15;
   });
@@ -502,7 +521,7 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   const liveNode = samcheokNodes.find((n) => n.deviceId === activeDeviceId) || samcheokNodes[0];
   liveNode.cm = depthVal ?? 0;
   liveNode.ai = aiVal ?? 0;
-  liveNode.status = statusK === "센서오류" ? "위험" : statusK;
+  liveNode.status = !isOnline && !streamTimer ? "오프라인" : (statusK === "센서오류" ? "위험" : statusK);
   liveNode.warn = device?.warning_depth_cm ?? 10;
   liveNode.crit = device?.critical_depth_cm ?? 15;
   updateLiveMapMarkers();
