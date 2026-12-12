@@ -94,7 +94,7 @@ def _largest_component_bbox(mask):
 class EdgeTpuVisionEngine:
     """Coral Edge TPU 객체 탐지 + 기준 배경 대비 이물질(DEBRIS) 감지기"""
 
-    def __init__(self, model_path=DEFAULT_MODEL_PATH, labels_path=DEFAULT_LABELS_PATH, threshold=0.42):
+    def __init__(self, model_path=DEFAULT_MODEL_PATH, labels_path=DEFAULT_LABELS_PATH, threshold=0.58):
         self.model_path = model_path
         self.labels_path = labels_path
         self.threshold = threshold
@@ -188,8 +188,9 @@ class EdgeTpuVisionEngine:
                     x1 = min(w - 1, int(bbox.xmax))
                     y1 = min(h - 1, int(bbox.ymax))
                     area_ratio = ((x1 - x0) * (y1 - y0)) / float(max(1, w * h))
-                    # 화면 55% 이상을 덮는 거대 박스(모형 통 자체)는 이물질이 아니므로 제외
-                    if area_ratio > 0.55:
+                    # 화면 55% 이상을 덮는 거대 박스(모형 통 자체)나 상단 고정 지지대 영역 오탐 제외
+                    center_y = (y0 + y1) / 2.0
+                    if area_ratio > 0.55 or (center_y < h * 0.35 and obj.score < 0.72):
                         continue
                     detections.append(
                         {
@@ -223,11 +224,12 @@ class EdgeTpuVisionEngine:
         cur_roi_raw = small_gray[roi_y0:roi_y1, roi_x0:roi_x1]
 
         if ref is not None:
-            # USB 웹캠 자동노출(AE) 변화 보정: ROI 내부 밝기 오프셋 제거
+            # USB 웹캠 자동노출(AE) 변화 보정 + 밝은 수면 반사광/거품(cur > ref) 제외,
+            # 기준 바닥보다 확실히 어두운 실제 이물질(ref - cur > 48)만 감지
             ref_roi_raw = ref[roi_y0:roi_y1, roi_x0:roi_x1]
             illum_shift = float(np.median(cur_roi_raw - ref_roi_raw))
-            raw_diff = np.abs((cur_roi_raw - illum_shift) - ref_roi_raw)
-            diff_thresh = 46.0
+            raw_diff = np.maximum(0.0, ref_roi_raw - (cur_roi_raw - illum_shift))
+            diff_thresh = 48.0
         else:
             # 기준 배경 미설정 시에도 밝은 배수로 바닥 대비 뚜렷한 어두운 이물질(돌/낙엽 등) 자동 감지
             floor_med = float(np.median(cur_roi_raw))
@@ -243,13 +245,13 @@ class EdgeTpuVisionEngine:
         roi = smooth > diff_thresh
         best_box, best_cnt = _largest_component_bbox(roi)
         debris_ratio_pct = round(float(best_cnt) * 100.0 / float(max(1, roi.size)), 1)
-        raw_hit = best_box is not None and best_cnt >= 18 and 0.5 <= debris_ratio_pct <= 45.0
+        raw_hit = best_box is not None and best_cnt >= 42 and 1.2 <= debris_ratio_pct <= 45.0
         if raw_hit:
             self._debris_streak = min(10, self._debris_streak + 1)
         else:
             self._debris_streak = 0
-        # 2프레임 연속 감지 시에만 확정 (물결 순간 반짝임 차단)
-        if raw_hit and self._debris_streak >= 2:
+        # 3프레임 연속 감지 시에만 확정 (물 채울 때 순간 수면 굴절·거품 오탐 차단)
+        if raw_hit and self._debris_streak >= 3:
             bx0, by0, bx1, by1 = best_box
             debris_detected = True
             sx = w / 160.0
