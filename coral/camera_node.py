@@ -218,9 +218,9 @@ class EdgeTpuVisionEngine:
                     pass
             ref = self._ref_gray
 
-        # 바닥 관심영역(ROI): 반투명 앞벽(사람 그림자) 제외, 물통 바닥만 감시 (160x120 기준)
-        roi_x0, roi_x1 = 26, 134
-        roi_y0, roi_y1 = 68, 114
+        # 바닥 + 배수구 앞 관심영역(ROI): 상단 고정 지지대(0~34%)만 제외하고 돌·이물질 구역 전체 포함 (160x120 기준)
+        roi_x0, roi_x1 = 22, 138
+        roi_y0, roi_y1 = 42, 114
         cur_roi_raw = small_gray[roi_y0:roi_y1, roi_x0:roi_x1]
 
         if ref is not None:
