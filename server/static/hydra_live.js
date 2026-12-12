@@ -389,8 +389,11 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   if (banner) banner.style.display = test_mode ? "block" : "none";
 
   const isOnline = device && device.mqtt_status === "online";
-  document.getElementById("lampMqtt").className = `lamp ${isOnline ? "" : "off"}`;
-  document.getElementById("txtMqtt").textContent = isOnline ? "MQTT CONNECTED" : "MQTT OFFLINE";
+  const totalDevs = allDevicesCache.length || 2;
+  const onlineDevs = allDevicesCache.filter((x) => x.device?.mqtt_status === "online").length;
+  document.getElementById("lampMqtt").className = `lamp ${onlineDevs === totalDevs ? "" : onlineDevs > 0 ? "warn" : "off"}`;
+  document.getElementById("txtMqtt").textContent =
+    onlineDevs > 0 ? `MQTT CONNECTED (${onlineDevs}/${totalDevs})` : `MQTT OFFLINE (0/${totalDevs})`;
 
   const sensorOk = latest && latest.sensor_status === "ok";
   document.getElementById("lampSensor").className = `lamp ${!latest ? "warn" : sensorOk ? "" : "off"}`;
