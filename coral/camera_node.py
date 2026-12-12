@@ -41,6 +41,7 @@ except Exception:
 
 DEFAULT_MODEL_PATH = "/usr/share/edgetpudemo/mobilenet_ssd_v1_coco_quant_postprocess_edgetpu.tflite"
 DEFAULT_LABELS_PATH = "/usr/share/edgetpudemo/coco_labels.txt"
+BG_REF_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bg_ref.npy")
 
 # 흰색 플라스틱 배수로 모형 자체를 가전/변기/싱크대로 오탐하는 배경 구조물 라벨 제외
 IGNORED_BG_LABELS = {
@@ -108,6 +109,15 @@ class EdgeTpuVisionEngine:
         self._calibrate_requested = False
         self._debris_streak = 0
 
+        if os.path.exists(BG_REF_PATH):
+            try:
+                arr = np.load(BG_REF_PATH)
+                if arr.shape == (120, 160):
+                    self._ref_gray = arr.astype(np.float32)
+                    print("[coral-tpu] Loaded saved background reference: {}".format(BG_REF_PATH), flush=True)
+            except Exception:
+                pass
+
         self._init_tpu()
 
     def _init_tpu(self):
@@ -141,6 +151,11 @@ class EdgeTpuVisionEngine:
         with self._lock:
             self._ref_gray = None
             self._calibrate_requested = False
+        try:
+            if os.path.exists(BG_REF_PATH):
+                os.remove(BG_REF_PATH)
+        except Exception:
+            pass
 
     def is_bg_calibrated(self):
         with self._lock:
@@ -196,57 +211,66 @@ class EdgeTpuVisionEngine:
             if self._calibrate_requested:
                 self._ref_gray = small_gray.copy()
                 self._calibrate_requested = False
+                try:
+                    np.save(BG_REF_PATH, self._ref_gray)
+                except Exception:
+                    pass
             ref = self._ref_gray
 
         # 바닥 관심영역(ROI): 반투명 앞벽(사람 그림자) 제외, 물통 바닥만 감시 (160x120 기준)
         roi_x0, roi_x1 = 26, 134
         roi_y0, roi_y1 = 68, 114
+        cur_roi_raw = small_gray[roi_y0:roi_y1, roi_x0:roi_x1]
 
         if ref is not None:
             # USB 웹캠 자동노출(AE) 변화 보정: ROI 내부 밝기 오프셋 제거
-            cur_roi_raw = small_gray[roi_y0:roi_y1, roi_x0:roi_x1]
             ref_roi_raw = ref[roi_y0:roi_y1, roi_x0:roi_x1]
             illum_shift = float(np.median(cur_roi_raw - ref_roi_raw))
             raw_diff = np.abs((cur_roi_raw - illum_shift) - ref_roi_raw)
-            # 3x3 박스 스무딩으로 물결 반짝임·노이즈 제거
-            smooth = (
-                raw_diff[:-2, :-2] + raw_diff[:-2, 1:-1] + raw_diff[:-2, 2:]
-                + raw_diff[1:-1, :-2] + raw_diff[1:-1, 1:-1] + raw_diff[1:-1, 2:]
-                + raw_diff[2:, :-2] + raw_diff[2:, 1:-1] + raw_diff[2:, 2:]
-            ) / 9.0
-            # 반투명 벽 그림자·수면 굴절(차분 20~40)은 무시하고 뚜렷한 이물질(>46)만 감지
-            roi = smooth > 46.0
-            best_box, best_cnt = _largest_component_bbox(roi)
-            debris_ratio_pct = round(float(best_cnt) * 100.0 / float(max(1, roi.size)), 1)
-            raw_hit = best_box is not None and best_cnt >= 20 and 0.6 <= debris_ratio_pct <= 45.0
-            if raw_hit:
-                self._debris_streak = min(10, self._debris_streak + 1)
-            else:
-                self._debris_streak = 0
-            # 2프레임 연속 감지 시에만 확정 (물결 순간 반짝임 차단)
-            if raw_hit and self._debris_streak >= 2:
-                bx0, by0, bx1, by1 = best_box
-                debris_detected = True
-                sx = w / 160.0
-                sy = h / 120.0
-                debris_bbox = [
-                    max(0, int((bx0 + roi_x0 + 1) * sx) - 4),
-                    max(26, int((by0 + roi_y0 + 1) * sy) - 4),
-                    min(w - 1, int((bx1 + roi_x0 + 1) * sx) + 4),
-                    min(h - 1, int((by1 + roi_y0 + 1) * sy) + 4),
-                ]
+            diff_thresh = 46.0
+        else:
+            # 기준 배경 미설정 시에도 밝은 배수로 바닥 대비 뚜렷한 어두운 이물질(돌/낙엽 등) 자동 감지
+            floor_med = float(np.median(cur_roi_raw))
+            raw_diff = np.maximum(0.0, floor_med - cur_roi_raw)
+            diff_thresh = 54.0
+
+        # 3x3 박스 스무딩으로 물결 반짝임·노이즈 제거
+        smooth = (
+            raw_diff[:-2, :-2] + raw_diff[:-2, 1:-1] + raw_diff[:-2, 2:]
+            + raw_diff[1:-1, :-2] + raw_diff[1:-1, 1:-1] + raw_diff[1:-1, 2:]
+            + raw_diff[2:, :-2] + raw_diff[2:, 1:-1] + raw_diff[2:, 2:]
+        ) / 9.0
+        roi = smooth > diff_thresh
+        best_box, best_cnt = _largest_component_bbox(roi)
+        debris_ratio_pct = round(float(best_cnt) * 100.0 / float(max(1, roi.size)), 1)
+        raw_hit = best_box is not None and best_cnt >= 18 and 0.5 <= debris_ratio_pct <= 45.0
+        if raw_hit:
+            self._debris_streak = min(10, self._debris_streak + 1)
+        else:
+            self._debris_streak = 0
+        # 2프레임 연속 감지 시에만 확정 (물결 순간 반짝임 차단)
+        if raw_hit and self._debris_streak >= 2:
+            bx0, by0, bx1, by1 = best_box
+            debris_detected = True
+            sx = w / 160.0
+            sy = h / 120.0
+            debris_bbox = [
+                max(0, int((bx0 + roi_x0 + 1) * sx) - 4),
+                max(26, int((by0 + roi_y0 + 1) * sy) - 4),
+                min(w - 1, int((bx1 + roi_x0 + 1) * sx) + 4),
+                min(h - 1, int((by1 + roi_y0 + 1) * sy) + 4),
+            ]
 
         # 3. 바운딩 박스 + 바닥 ROI 가이드 + 상단 Edge TPU HUD 오버레이
         draw = ImageDraw.Draw(img)
 
-        # 바닥 감시 구역(ROI) 안내 테두리 (기준 설정 완료 시 은은한 파란 사각형)
-        if ref is not None:
-            sx = w / 160.0
-            sy = h / 120.0
-            draw.rectangle(
-                [int(roi_x0 * sx), int(roi_y0 * sy), int(roi_x1 * sx), int(roi_y1 * sy)],
-                outline=(56, 189, 248),
-            )
+        # 바닥 감시 구역(ROI) 안내 테두리 (항상 은은한 파란 사각형 표시)
+        sx = w / 160.0
+        sy = h / 120.0
+        draw.rectangle(
+            [int(roi_x0 * sx), int(roi_y0 * sy), int(roi_x1 * sx), int(roi_y1 * sy)],
+            outline=(56, 189, 248),
+        )
 
         # 이물질 박스 (주황/빨강)
         if debris_detected and debris_bbox:
