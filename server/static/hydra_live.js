@@ -405,8 +405,10 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   document.getElementById("noteCrit").textContent = device?.critical_depth_cm ?? 15;
 
   // KPI 4개 (#1, #2 각각 실측 수위 동시 표시)
-  const dev1Lat = allDevicesCache.find((x) => x.device?.device_id === "esp32-drain-01")?.latest || (logs1.length ? logs1[logs1.length - 1] : null);
-  const dev2Lat = allDevicesCache.find((x) => x.device?.device_id === "esp32-drain-02")?.latest || (logs2.length ? logs2[logs2.length - 1] : null);
+  const dev1 = allDevicesCache.find((x) => x.device?.device_id === "esp32-drain-01") || null;
+  const dev2 = allDevicesCache.find((x) => x.device?.device_id === "esp32-drain-02") || null;
+  const dev1Lat = dev1?.latest || (logs1.length ? logs1[logs1.length - 1] : null);
+  const dev2Lat = dev2?.latest || (logs2.length ? logs2[logs2.length - 1] : null);
   const d1Val = dev1Lat && dev1Lat.water_depth_cm !== null ? Number(dev1Lat.water_depth_cm) : null;
   const d2Val = dev2Lat && dev2Lat.water_depth_cm !== null ? Number(dev2Lat.water_depth_cm) : null;
   const fmtRate = (lat) =>
