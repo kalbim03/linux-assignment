@@ -1,7 +1,7 @@
 # 삼척시 도로변 개방형 배수로 수위·배수 이상 감지 DSS
 **Samcheok Drainage Monitoring & Anomaly Detection Decision Support System**
 
-> **조원용 안내**: 동작 원리·제작 과정·발표자료(PPT) 가이드는 [**PROJECT_REPORT.md**](./PROJECT_REPORT.md)에서 바로 확인하실 수 있습니다.
+> **조원용 안내**: 동작 원리·제작 과정·발표자료(PPT) 가이드는 [**PROJECT_REPORT.md**](./PROJECT_REPORT.md), 한눈에 보는 구성·흐름·3중 AI 원리 요약은 [**docs/project_flow_and_ai_guide.md**](./docs/project_flow_and_ai_guide.md)에서 바로 확인하실 수 있습니다.
 
 P3L 기반 Linux OS(Ubuntu) IoT·AI 통합 시스템 프로젝트 소프트웨어 프로토타입입니다.
 
