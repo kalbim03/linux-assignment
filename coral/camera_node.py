@@ -49,6 +49,47 @@ IGNORED_BG_LABELS = {
 }
 
 
+def _largest_component_bbox(mask):
+    """순수 파이썬 BFS로 가장 큰 단일 이물질 덩어리의 타이트한 바운딩 박스 반환 (그림자/노출 변화 분리)"""
+    h, w = mask.shape
+    ys, xs = np.where(mask)
+    if ys.size < 8:
+        return None, 0
+    # 픽셀이 너무 많으면 빠르게 다운샘플링 대신 방문 배열 사용
+    visited = np.zeros((h, w), dtype=np.uint8)
+    best_count = 0
+    best_box = None
+    for idx in range(ys.size):
+        sy = int(ys[idx])
+        sx = int(xs[idx])
+        if visited[sy, sx]:
+            continue
+        stack = [(sy, sx)]
+        visited[sy, sx] = 1
+        cnt = 0
+        min_x = max_x = sx
+        min_y = max_y = sy
+        while stack:
+            cy, cx = stack.pop()
+            cnt += 1
+            if cx < min_x:
+                min_x = cx
+            if cx > max_x:
+                max_x = cx
+            if cy < min_y:
+                min_y = cy
+            if cy > max_y:
+                max_y = cy
+            for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+                if 0 <= ny < h and 0 <= nx < w and mask[ny, nx] and not visited[ny, nx]:
+                    visited[ny, nx] = 1
+                    stack.append((ny, nx))
+        if cnt > best_count:
+            best_count = cnt
+            best_box = (min_x, min_y, max_x, max_y)
+    return best_box, best_count
+
+
 class EdgeTpuVisionEngine:
     """Coral Edge TPU 객체 탐지 + 기준 배경 대비 이물질(DEBRIS) 감지기"""
 
@@ -157,28 +198,32 @@ class EdgeTpuVisionEngine:
             ref = self._ref_gray
 
         if ref is not None:
-            raw_diff = np.abs(small_gray - ref)
-            # 3x3 박스 스무딩으로 단발 픽셀 노이즈 제거 후 감도 향상 (임계 22, 최소 면적 0.5%)
+            # USB 웹캠 자동노출(AE) 변화 보정: 전체 프레임 밝기 오프셋 제거
+            illum_shift = float(np.median(small_gray - ref))
+            raw_diff = np.abs((small_gray - illum_shift) - ref)
+            # 3x3 박스 스무딩으로 단발 픽셀 노이즈 제거
             smooth = (
                 raw_diff[:-2, :-2] + raw_diff[:-2, 1:-1] + raw_diff[:-2, 2:]
                 + raw_diff[1:-1, :-2] + raw_diff[1:-1, 1:-1] + raw_diff[1:-1, 2:]
                 + raw_diff[2:, :-2] + raw_diff[2:, 1:-1] + raw_diff[2:, 2:]
             ) / 9.0
             margin_y, margin_x = 8, 10
-            roi = smooth[margin_y : 118 - margin_y, margin_x : 158 - margin_x] > 22.0
-            debris_ratio_pct = round(float(roi.mean() * 100.0), 1)
-            if 0.5 <= debris_ratio_pct <= 70.0:
-                ys, xs = np.where(roi)
-                if ys.size >= 8:
-                    debris_detected = True
-                    sx = w / 160.0
-                    sy = h / 120.0
-                    debris_bbox = [
-                        max(0, int((xs.min() + margin_x + 1) * sx) - 6),
-                        max(26, int((ys.min() + margin_y + 1) * sy) - 6),
-                        min(w - 1, int((xs.max() + margin_x + 1) * sx) + 6),
-                        min(h - 1, int((ys.max() + margin_y + 1) * sy) + 6),
-                    ]
+            roi_smooth = smooth[margin_y : 118 - margin_y, margin_x : 158 - margin_x]
+            # 그림자/미세 반사를 걸러내기 위해 임계값 32.0 적용 + 가장 큰 단일 덩어리만 추출
+            roi = roi_smooth > 32.0
+            best_box, best_cnt = _largest_component_bbox(roi)
+            debris_ratio_pct = round(float(best_cnt) * 100.0 / float(max(1, roi.size)), 1)
+            if best_box is not None and best_cnt >= 16 and 0.4 <= debris_ratio_pct <= 45.0:
+                bx0, by0, bx1, by1 = best_box
+                debris_detected = True
+                sx = w / 160.0
+                sy = h / 120.0
+                debris_bbox = [
+                    max(0, int((bx0 + margin_x + 1) * sx) - 4),
+                    max(26, int((by0 + margin_y + 1) * sy) - 4),
+                    min(w - 1, int((bx1 + margin_x + 1) * sx) + 4),
+                    min(h - 1, int((by1 + margin_y + 1) * sy) + 4),
+                ]
 
         # 3. 바운딩 박스 + 상단 Edge TPU HUD 오버레이
         draw = ImageDraw.Draw(img)
