@@ -73,9 +73,45 @@ def _check_api_token():
     return None
 
 
+DEVICE_STALE_SEC = 15
+
+
+def _parse_timestamp(raw_ts):
+    if not raw_ts:
+        return None
+    if isinstance(raw_ts, datetime):
+        return raw_ts.replace(tzinfo=None)
+    text = str(raw_ts).strip()
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"):
+        try:
+            return datetime.strptime(text[:19], fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def _apply_effective_online_status(device, latest):
+    """최근 수신 시각(서버 시계 기준)이 15초 이상 경과했으면 응답상 mqtt_status를 offline으로 보정"""
+    if not isinstance(device, dict):
+        return device
+    dev = dict(device)
+    if dev.get("mqtt_status") != "online":
+        return dev
+    ts = _parse_timestamp(latest.get("received_at") if isinstance(latest, dict) else None)
+    if ts is None:
+        dev["mqtt_status"] = "offline"
+        return dev
+    age_sec = abs((datetime.now() - ts).total_seconds())
+    if age_sec > DEVICE_STALE_SEC:
+        dev["mqtt_status"] = "offline"
+    return dev
+
+
 @app.route("/api/devices")
 def api_devices():
     devices = db.get_all_devices_summary()
+    for item in devices:
+        item["device"] = _apply_effective_online_status(item.get("device"), item.get("latest"))
     return jsonify({"count": len(devices), "devices": devices})
 
 
@@ -85,6 +121,7 @@ def api_overview():
     device = db.ensure_device(device_id)
     recent = db.get_recent_logs(device_id, limit=1)
     latest = recent[-1] if recent else None
+    device = _apply_effective_online_status(device, latest)
     stats = db.get_comparison_stats(device_id)
 
     return jsonify(

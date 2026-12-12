@@ -395,9 +395,16 @@ function renderAll(health, overview, logs, alerts, logs1, logs2, v4Data) {
   document.getElementById("txtMqtt").textContent =
     onlineDevs > 0 ? `MQTT CONNECTED (${onlineDevs}/${totalDevs})` : `MQTT OFFLINE (0/${totalDevs})`;
 
-  const sensorOk = latest && latest.sensor_status === "ok";
-  document.getElementById("lampSensor").className = `lamp ${!latest ? "warn" : sensorOk ? "" : "off"}`;
-  document.getElementById("txtSensor").textContent = !latest ? "센서 대기" : sensorOk ? "센서 정상" : `센서 오류(${latest.sensor_status})`;
+  const anyOnline = Boolean(streamTimer) || onlineDevs > 0;
+  const sensorOk = anyOnline && latest && latest.sensor_status === "ok";
+  document.getElementById("lampSensor").className = `lamp ${!anyOnline ? "off" : !latest ? "warn" : sensorOk ? "" : "off"}`;
+  document.getElementById("txtSensor").textContent = !anyOnline
+    ? "센서 오프라인"
+    : !latest
+      ? "센서 대기"
+      : sensorOk
+        ? "센서 정상"
+        : `센서 오류(${latest.sensor_status})`;
 
   document.getElementById("lastUpdated").textContent = `최종 수신 : ${device?.last_seen_at || "-"}`;
   document.getElementById("noteHeight").textContent = device?.sensor_height_cm ?? 30;
